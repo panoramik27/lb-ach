@@ -1,0 +1,1534 @@
+<style>
+/* Mise en page : appli mobile, en-tête collant, contenu en une colonne, barre d'onglets fixée en bas. Vert « registre », encre sombre. */
+:root {
+  --bg: #F2F4F1; --surface: #FFFFFF; --ink: #15211D; --muted: #5C6964; --line: #DAE0DC;
+  --accent: #1E5A48; --accent-ink: #FFFFFF; --accent-soft: #E0EBE5;
+  --in: #1C6B3A; --out: #A23A2B; --warn-bg: #FBF1DC; --warn-ink: #6B4A00;
+  --paper: #FFFFFF; --paper-ink: #111111; --paper-line: #222222; --shadow: rgba(21, 33, 29, .12);
+  --f-display: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --f-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1412; --surface: #17201C; --ink: #E4EBE7; --muted: #94A29C; --line: #2A3631;
+  --accent: #7CC6A6; --accent-ink: #0B1310; --accent-soft: #1C2D26;
+  --in: #74CF95; --out: #F0907F; --warn-bg: #3A2E14; --warn-ink: #F1D9A3;
+  --paper: #FFFFFF; --paper-ink: #111111; --paper-line: #222222; --shadow: rgba(0, 0, 0, .5); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0E1412; --surface: #17201C; --ink: #E4EBE7; --muted: #94A29C; --line: #2A3631;
+  --accent: #7CC6A6; --accent-ink: #0B1310; --accent-soft: #1C2D26;
+  --in: #74CF95; --out: #F0907F; --warn-bg: #3A2E14; --warn-ink: #F1D9A3;
+  --paper: #FFFFFF; --paper-ink: #111111; --paper-line: #222222; --shadow: rgba(0, 0, 0, .5); color-scheme: dark }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.app { max-width: 720px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 calc(92px + env(safe-area-inset-bottom, 0px)); }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; }
+h2 { font-size: 17px; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 700; }
+.amt, .big, input, td { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; align-items: center; gap: 12px; padding-block: 14px 12px; border-bottom: 1px solid var(--line); }
+.brand { flex: 1; min-width: 0; }
+.brand h1 { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+.brand p { margin: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.icon-btn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; cursor: pointer; flex: none; }
+.icon-btn svg, nav svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+main { display: flex; flex-direction: column; gap: 14px; padding-block: 16px; }
+.note { background: var(--warn-bg); color: var(--warn-ink); border-radius: var(--r); padding: 12px 14px; font-size: 13.5px; }
+.solde { background: var(--accent); color: var(--accent-ink); border-radius: 16px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 6px; }
+.solde .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .85; font-weight: 600; }
+.solde .big { font-family: var(--f-display); font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.solde .rows { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--accent-ink) 25%, transparent); font-size: 14px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; }
+.kv > span:first-child { min-width: 0; }
+.kv.strong { font-weight: 700; }
+
+.sec-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.muted { color: var(--muted); font-size: 13.5px; margin: 0; }
+.empty { color: var(--muted); font-size: 14px; margin: 0; padding: 14px; border: 1px dashed var(--line); border-radius: var(--r); }
+
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; cursor: pointer; }
+.list > .row:first-child { border-top: 0; }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.row .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .s { font-size: 12.5px; color: var(--muted); }
+.row .amt { font-weight: 600; white-space: nowrap; }
+.in { color: var(--in); } .out { color: var(--out); }
+.tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+.bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.right { text-align: right; flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 84px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+input, select, textarea { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 > * { min-width: 0; }
+.grid2 > label, .grid2 > .fld { justify-content: space-between; }
+input:not([type=file]):not([type=checkbox]):not([type=radio]), .picker { height: 46px; }
+.grid2 .seg2 button { min-height: 46px; }
+input.fe-mt { height: 40px; }
+@media (max-width: 420px) { .grid2.stack { grid-template-columns: 1fr; } }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--out); border-color: currentColor; }
+.btn.wide { width: 100%; }
+.btn.mic { align-self: flex-start; }
+.btn.mic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.btn.mic.on { background: var(--out); border-color: var(--out); color: #fff; }
+.overlay.top { z-index: 35; }
+.majbar { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 7; margin: 0 max(12px, env(safe-area-inset-left, 0px)) 8px max(12px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--bg); border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 14px; font-weight: 500; box-shadow: 0 6px 20px var(--shadow); }
+.majbar .btn { background: var(--bg); color: var(--ink); border-color: transparent; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.link { background: none; border: 0; color: var(--accent); font-weight: 600; cursor: pointer; padding: 4px; }
+.docbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg button { border: 0; background: none; border-radius: 9px; min-height: 38px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400; text-align: left; cursor: pointer; }
+.picker span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker svg { width: 18px; height: 18px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; }
+.fld { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.fld .fl { font-size: 13px; font-weight: 600; color: var(--muted); }
+.sec-h .fld { flex: none; }
+.seg2.n3 { grid-template-columns: repeat(3, 1fr); }
+.seg2.sm button { min-height: 32px; font-size: 13px; padding: 0 10px; }
+#pk { z-index: 25; }
+.fe-list { overflow: visible; }
+.fe-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--line); }
+.fe-list > .fe-row:first-child { border-top: 0; }
+.fe-n { display: flex; flex-direction: column; min-width: 0; }
+.fe-n .t { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-n .s { font-size: 11.5px; color: var(--muted); }
+.fe-in { display: flex; align-items: center; gap: 6px; }
+.fe-mt { width: 96px; flex: none; min-height: 40px; padding: 6px 10px; text-align: right; }
+.fe-fill { min-height: 34px; padding: 0 8px; font-size: 12.5px; color: var(--accent); }
+.fe-bar { position: sticky; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; box-shadow: 0 4px 18px var(--shadow); font-weight: 600; }
+body.kb .fe-bar { bottom: 8px; }
+.ins-row { cursor: default; }
+.ins-row .seg2 { flex: none; width: 128px; }
+.ins-row .seg2 button { padding: 0 6px; }
+.ins-row .t { white-space: normal; overflow: visible; }
+.imp-sugg { align-items: center; }
+.note.ok { background: var(--accent-soft); color: var(--accent); }
+.imp-sugg .s { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+.sg.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.imp-row .pill { display: inline-block; font-size: 11px; padding: 2px 7px; margin: 2px 0 0 4px; background: var(--bg); color: var(--muted); }
+.imp-row .pill.due { background: var(--warn-bg); color: var(--warn-ink); }
+.paper .d-sig2 { display: flex; justify-content: space-between; gap: 16px; margin-top: 14px; }
+details.more.card summary { padding-block: 0; }
+.pill { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.pill.ok { background: var(--accent-soft); color: var(--in); }
+.pill.due { background: var(--warn-bg); color: var(--warn-ink); }
+.pill.late { background: color-mix(in srgb, var(--out) 16%, transparent); color: var(--out); }
+.pk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pk.one { grid-template-columns: 1fr; }
+.pk-h { margin: 2px 0 -4px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pk-i { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.2; text-align: left; cursor: pointer; }
+.pk-i.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.list.compact .row { padding: 7px 12px; gap: 8px; }
+.list.compact .t { font-size: 14px; }
+.list.compact .s { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list.compact .s.wrap { white-space: normal; }
+.list.compact .amt { font-size: 13.5px; }
+.list.compact .bar { height: 3px; margin-top: 3px; }
+.list.compact .right { min-width: 60px; }
+.paper pre.wa { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.5; }
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg2 button { line-height: 1.2; padding: 4px 6px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
+.seg2 button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+.sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.sugg:empty { display: none; }
+.sg { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
+.sg.new { border-style: dashed; color: var(--accent); }
+.sg.anon { color: var(--muted); }
+.chip-sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--accent-soft); border-radius: 10px; padding: 8px 8px 8px 12px; font-weight: 600; }
+.quote { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.imp { display: flex; flex-direction: column; gap: 10px; }
+.imp-row { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.imp-row.off { opacity: .5; }
+.imp-row .brut { font-size: 13px; color: var(--muted); }
+.imp-f { display: grid; grid-template-columns: 1fr 120px; gap: 8px; }
+.imp-f > * { min-width: 0; }
+details.acc { border-top: 1px solid var(--line); }
+.list > details.acc:first-child { border-top: 0; }
+details.acc summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; }
+details.acc summary::-webkit-details-marker { display: none; }
+details.acc summary .t { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.acc summary::after { content: "›"; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+details.acc[open] summary::after { transform: rotate(90deg); }
+details.acc summary .amt { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.sum-main { display: flex; flex-direction: column; min-width: 0; }
+.sum-main .s, .kv.nil { color: var(--muted); font-size: 12.5px; }
+.kv.nil { font-size: 13.5px; }
+.num { flex: none; min-width: 22px; text-align: right; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.counts > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; display: flex; flex-direction: column; }
+.counts b { font-family: var(--f-display); font-size: 24px; line-height: 1.1; }
+.counts span { color: var(--muted); font-size: 13px; }
+.acc-in { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 12px 26px; font-size: 14px; }
+.acc-in .s { color: var(--muted); font-size: 12.5px; }
+details.more summary { cursor: pointer; font-weight: 600; color: var(--muted); padding-block: 6px; }
+details.more[open] { display: flex; flex-direction: column; gap: 8px; }
+
+body.kb nav.tabs { display: none; }
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: max(4px, env(safe-area-inset-left, 0px)); padding-right: max(4px, env(safe-area-inset-right, 0px)); }
+nav .in { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
+nav button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 9px; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+nav button.on { color: var(--accent); }
+
+.overlay { position: fixed; inset: 0; z-index: 20; }
+.backdrop { position: absolute; inset: 0; background: var(--shadow); }
+.panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90%; overflow-y: auto; background: var(--surface); border-radius: 18px 18px 0 0; padding: 16px max(16px, env(safe-area-inset-left, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -8px 30px var(--shadow); }
+.panel-in { max-width: 680px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.pv { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); }
+.pv-top, .pv-bot { display: flex; align-items: center; gap: 10px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); background: var(--surface); border-bottom: 1px solid var(--line); }
+.pv-bot { border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+.pv-top h2 { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-body { flex: 1; overflow: auto; padding: 16px max(12px, env(safe-area-inset-left, 0px)); }
+.paper { background: var(--paper); color: var(--paper-ink); max-width: 210mm; margin: 0 auto; padding: 22px 20px 30px; font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; line-height: 1.4; box-shadow: 0 2px 14px var(--shadow); }
+.paper .d-logos { display: flex; align-items: center; margin-bottom: 8px; }
+.paper .d-logos img { width: 22%; max-width: 104px; height: auto; }
+.paper .d-p { margin: 0 0 6px; } .paper .d-tight { margin: 0; }
+.paper .d-h { margin: 12px 0 6px; }
+.paper .d-ul { margin: 0 0 8px; }
+.paper .d-li { position: relative; margin-bottom: 2px; }
+.paper .d-bul { position: absolute; margin-left: -1em; }
+.paper .d-tw { overflow-x: auto; margin: 4px 0 10px; }
+.paper .d-t { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+.paper .d-t th, .paper .d-t td { border: 1px solid var(--paper-line); padding: 3px 5px; }
+.paper .d-t .d-cap { text-align: center; }
+.paper .d-t tfoot td { font-weight: 700; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(76px + env(safe-area-inset-top, 0px)); z-index: 40; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 500; max-width: calc(100% - 32px); box-shadow: 0 6px 20px var(--shadow); }
+.busy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--shadow); }
+.busy span { background: var(--surface); padding: 14px 18px; border-radius: 12px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .panel { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); } } }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><h1>Trésorerie</h1><p>Luther Bonamoussadi ACH</p></div>
+    <button class="chip" data-act="tab" data-tab="reglages" id="ex-chip">Exercice</button>
+    <button class="icon-btn" data-act="tab" data-tab="reglages" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+  <main id="view"></main>
+</div>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="in">
+    <button data-act="tab" data-tab="point"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>Caisse</button>
+    <button data-act="tab" data-tab="saisie"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Saisie</button>
+    <button data-act="tab" data-tab="membres"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.7.5 2.8 2 3.1 4.4"/></svg>Adhérents</button>
+    <button data-act="tab" data-tab="rubriques"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Rubriques</button>
+    <button data-act="tab" data-tab="etats"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>États</button>
+  </div>
+</nav>
+
+<div class="overlay" id="sh" hidden><div class="backdrop" data-act="close-sheet"></div><div class="panel"><div class="panel-in" id="sh-in"></div></div></div>
+<div class="overlay" id="pk" hidden><div class="backdrop" data-act="close-pk"></div><div class="panel"><div class="panel-in" id="pk-in"></div></div></div>
+<div class="pv" id="pv" hidden>
+  <div class="pv-top"><h2 id="pv-t">Aperçu</h2><button class="btn sm" data-act="close-pv">Fermer</button></div>
+  <div class="pv-body"><div class="paper" id="pv-doc"></div></div>
+  <div class="pv-bot docbar" id="pv-bar"></div>
+</div>
+<div class="majbar" id="maj" hidden><span>Nouvelle version disponible.</span><button class="btn sm" data-act="maj-ok">Mettre à jour</button></div>
+<div class="toast" id="toast" hidden></div>
+<div class="busy" id="busy" hidden><span>Préparation du document…</span></div>
+
+<script>
+/*CORE*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'tresorerie-chapelle-luther-v1';
+  var C = Core, E = C.esc;
+  var S = null;
+  try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) { S = null; }
+  if (!S || !S.membres || !S.rubriques) S = C.emptyState();
+  C.migrate(S); C.majLots(S);
+  var VERSION = '/*VERSION*/', VERSION_DATE = '/*VERSION_DATE*/';
+
+  var PROMPT = 'Lis cette liste manuscrite de cotisations. Rends une ligne par personne, sous la forme : NOM Prénom ; montant. Montants en chiffres, sans aucun commentaire. Si un nom ou un montant est illisible, mets ? à sa place.';
+  var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: 'E', payD: 'E', payL: 'E', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
+    sheet: null, confirm: null, fusTarget: '', imp: null, impTxt: '', impDate: C.today(), impRub: null,
+    etat: { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null }, restore: null };
+
+  function $(s) { return document.querySelector(s); }
+  var saveWarned = false;
+  function save() {
+    C.majLots(S);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(function () { toast('Attention : l\'enregistrement sur le téléphone a échoué. Faites une sauvegarde tout de suite.'); }, 50); } }
+  }
+  function ex() { return C.exCourant(S); }
+  function openRubs() { return C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false; }); }
+  function membresSorted() { return S.membres.slice().sort(C.byName); }
+  function amountIn(v) { return Number(String(v || '').replace(/[^\d]/g, '')) || 0; }
+  function X(n) { return E(C.xaf(n)); }
+  function byNom(n) { return S.rubriques.filter(function (r) { return C.norm(r.nom) === C.norm(n); })[0]; }
+  function defaults() {
+    var o = openRubs();
+    if (!ui.rubR || !C.rub(S, ui.rubR)) ui.rubR = (byNom('Assessment') || o[0] || {}).id;
+    if (ui.rubD && !C.rub(S, ui.rubD)) ui.rubD = '';
+    var ss = C.seancesSorted(S);
+    if (!ui.etat.seance || !ss.some(function (s) { return s.id === ui.etat.seance; })) ui.etat.seance = ss.length ? ss[ss.length - 1].id : null;
+    if (!ui.etat.rub || !C.rub(S, ui.etat.rub)) ui.etat.rub = (o[0] || {}).id;
+    if (!ui.etat.membre || !C.membre(S, ui.etat.membre)) ui.etat.membre = (membresSorted()[0] || {}).id;
+  }
+  var toastT;
+  function toast(msg) { var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, Math.max(3200, msg.length * 55)); }
+  function rubOptions(sel, all) {
+    return (all ? C.rubsOrdered(S) : openRubs()).map(function (r) { return '<option value="' + r.id + '"' + (r.id === sel ? ' selected' : '') + '>' + E(r.nom) + (r.type === 'affecte' ? ' (fonds affecté)' : '') + '</option>'; }).join('');
+  }
+  var CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function segCtl(id, val, opts, lab, cls) {
+    return '<div class="fld' + (cls ? ' ' + cls : '') + '">' + (lab ? '<span class="fl">' + lab + '</span>' : '') + '<input type="hidden" id="' + id + '" value="' + E(val) + '">' +
+      '<div class="seg2' + (opts.length === 3 ? ' n3' : '') + (cls ? ' ' + cls : '') + '" role="group"' + (lab ? '' : ' aria-label="' + E(opts.map(function (o) { return o[1]; }).join(' ou ')) + '"') + '>' +
+      opts.map(function (o) { return '<button type="button" class="' + (o[0] === val ? 'on' : '') + '" data-act="seg" data-for="' + id + '" data-v="' + o[0] + '">' + E(o[1]) + '</button>'; }).join('') + '</div></div>';
+  }
+  var PK_KIND = { rubR: 'rubOpen', impRub: 'rubOpen', rubD: 'imp', etatRub: 'rubAll' };
+  function pkLabel(kind, v, extra) {
+    if (/^rub|^imp/.test(kind)) { if (!v) return /^imp/.test(kind) ? 'Fonctionnement' : 'Choisir'; var r = C.rub(S, v); return r ? (kind === 'imp' ? (r.libDepense || r.nom) : r.nom) : 'Choisir'; }
+    if (kind === 'seance') { var s = S.seances.filter(function (x) { return x.id === v; })[0]; return s ? C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date) : 'Choisir'; }
+    if (!v) return kind === 'memNone' ? 'Aucun (dépense)' : kind === 'memFus' ? 'Adhérent à conserver…' : 'Choisir';
+    if (v === 'ignorer') return 'Ignorer cette ligne';
+    if (v === 'nouveau') return 'Créer « ' + ((extra && extra.nouveau) || '') + ' »';
+    var m = C.membre(S, v); return m ? m.nom : 'Choisir';
+  }
+  function pickField(id, kind, val, extra, attrs, lab) {
+    extra = extra || {};
+    return '<div class="fld">' + (lab ? '<span class="fl">' + lab + '</span>' : '') + '<input type="hidden" id="' + id + '" value="' + E(val || '') + '"' + (attrs || '') + '>' +
+      '<button type="button" class="picker" data-act="fpick" data-for="' + id + '" data-kind="' + kind + '"' + (extra.exclude ? ' data-ex="' + extra.exclude + '"' : '') + (extra.nouveau ? ' data-nv="' + E(extra.nouveau) + '"' : '') + (extra.sugg && extra.sugg.length ? ' data-sg="' + extra.sugg.join(',') + '"' : '') + '>' +
+      '<span id="' + id + '-lab">' + E(pkLabel(kind, val, extra)) + '</span>' + CARET + '</button></div>';
+  }
+  function pkData(c) {
+    var k = c.kind, groups = [], title = 'Choisir la rubrique', search = false, open = openRubs(), all = C.rubsOrdered(S);
+    function ch(r) { return r.type !== 'affecte' && r.ouverte !== false; }
+    function af(r) { return r.type === 'affecte' && r.ouverte !== false; }
+    function cl(r) { return r.ouverte === false; }
+    function rg(titre, list, lf) { if (list.length) groups.push({ titre: titre, items: list.map(function (r) { return [r.id, lf ? lf(r) : r.nom]; }) }); }
+    if (k === 'rubOpen' || k === 'rubAll') { var src = k === 'rubAll' ? all : open; rg('Rubriques de la chapelle', src.filter(ch)); rg('Fonds affectés', src.filter(af)); if (k === 'rubAll') rg('Clôturées', all.filter(function (r) { return cl(r) && clotRecente(r, ex()); })); }
+    else if (k === 'imp' || k === 'impAll') {
+      title = k === 'imp' ? 'Imputer la dépense à' : 'Rubrique ou imputation';
+      groups.push({ titre: '', one: true, items: [['', 'Fonctionnement (besoins courants)']] });
+      var s2 = k === 'imp' ? open : all, lf = function (r) { return r.libDepense || r.nom; };
+      rg('Rubriques de la chapelle', s2.filter(ch), k === 'imp' ? lf : null); rg('Fonds affectés', s2.filter(af)); if (k === 'impAll') rg('Clôturées', all.filter(cl));
+    }
+    else if (k === 'seance') { title = 'Choisir la mensuelle'; groups.push({ titre: '', one: true, items: C.seancesSorted(S).slice().reverse().map(function (s) { return [s.id, C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date)]; }) }); }
+    else {
+      title = k === 'memFus' ? 'Adhérent à conserver' : 'Choisir l\'adhérent'; search = true;
+      var pre = [];
+      if (k === 'memNone') pre.push(['', 'Aucun (dépense)']);
+      if (k === 'memImp') { pre.push(['ignorer', 'Ignorer cette ligne']); if (c.extra && c.extra.nouveau) pre.push(['nouveau', 'Créer « ' + c.extra.nouveau + ' »']); }
+      var sg = (c.extra && c.extra.sugg) || [];
+      if (sg.length) groups.push({ titre: 'Noms proches', items: sg.map(function (id) { var mm = C.membre(S, id); return mm ? [mm.id, mm.nom] : null; }).filter(Boolean) });
+      if (pre.length) groups.push({ titre: sg.length ? 'Autres choix' : '', one: true, items: pre });
+      groups.push({ titre: 'Adhérents', items: membresSorted().filter(function (m) { return !(c.extra && c.extra.exclude === m.id); }).map(function (m) { return [m.id, m.nom]; }) });
+    }
+    return { title: title, groups: groups, search: search };
+  }
+  function openPk(c) {
+    ui.pk = c;
+    var d = pkData(c), cur = c.t ? (pickVal(c.t) || '') : ((document.getElementById(c.field) || {}).value || '');
+    var h = '<div class="panel-h"><h2>' + E(d.title) + '</h2><button class="btn sm ghost" data-act="close-pk">Fermer</button></div>';
+    if (d.search) h += '<input id="pk-q" type="search" placeholder="Rechercher un nom" autocomplete="off" aria-label="Rechercher">';
+    d.groups.forEach(function (g) {
+      if (g.titre) h += '<p class="pk-h">' + g.titre + '</p>';
+      h += '<div class="pk' + (g.one ? ' one' : '') + '">' + g.items.map(function (it) { return '<button type="button" class="pk-i' + (it[0] === cur ? ' on' : '') + '" data-act="pk-set" data-v="' + E(it[0]) + '">' + E(it[1]) + '</button>'; }).join('') + '</div>';
+    });
+    if (c.t && c.t !== 'etatRub') h += '<button type="button" class="btn sm" data-act="pk-new-rub">Nouvelle rubrique</button>';
+    $('#pk-in').innerHTML = h; $('#pk').hidden = false; $('#pk .panel').scrollTop = 0;
+  }
+  function closePk() { ui.pk = null; $('#pk').hidden = true; }
+  function pickVal(t) { return t === 'rubR' ? ui.rubR : t === 'rubD' ? ui.rubD : t === 'impRub' ? (ui.impRub || ui.rubR) : ui.etat.rub; }
+  function pickBtn(t) {
+    return '<button type="button" class="picker" data-act="pk-open-t" data-t="' + t + '"><span>' + E(pkLabel(PK_KIND[t], pickVal(t))) + '</span>' + CARET + '</button>';
+  }
+  function porteeOf(rid) { var r = C.rub(S, rid); return ui.etat.portee || (r && r.periode === 'duree' ? 'tout' : 'exercice'); }
+  function natureOf(rid) { var r = C.rub(S, rid); if (r && r.liste === 'etat') return 'etat'; return ui.etat.nature || (r && r.ouverte === false ? 'definitive' : 'provisoire'); }
+  function listeCtrls(rid) {
+    var n = natureOf(rid), r = C.rub(S, rid);
+    return (n === 'etat' ? '' : segCtl('e-nat', n, [['provisoire', 'Liste provisoire'], ['definitive', 'Liste définitive']])) +
+      (n === 'provisoire' && r ? '<div class="grid2"><label class="fld"><span class="fl">Délai de contribution</span><input type="date" id="e-delai" data-rub="' + r.id + '" value="' + E(r.delai || '') + '"></label>' +
+        '<label class="fld"><span class="fl">Attendu par membre</span><input id="e-taux" data-rub="' + r.id + '" inputmode="numeric" autocomplete="off" placeholder="Aucun" value="' + (r.taux || '') + '"></label></div>' : '') +
+      segCtl('e-portee', porteeOf(rid), [['exercice', 'Exercice en cours'], ['tout', r && r.periode === 'duree' ? 'Toute la campagne' : 'Depuis l\'ouverture']]);
+  }
+  function waBtn(id) { return '<button class="btn sm wide" data-act="wa" data-id="' + id + '">Copier le texte pour WhatsApp</button>'; }
+  function docBar(kind, id) {
+    return '<div class="docbar"><button class="btn sm" data-act="doc" data-kind="' + kind + '" data-id="' + (id || '') + '" data-fmt="view">Aperçu</button>' +
+      '<button class="btn sm" data-act="doc" data-kind="' + kind + '" data-id="' + (id || '') + '" data-fmt="pdf">PDF</button>' +
+      '<button class="btn sm" data-act="doc" data-kind="' + kind + '" data-id="' + (id || '') + '" data-fmt="docx">Word</button></div>';
+  }
+  function detenteurs() {
+    var out = [], b = C.bureauPour(S, ex());
+    ['Président', 'Secrétaire', 'Commissaire aux comptes', 'Vice-président'].forEach(function (fn) {
+      var x = b && b.membres.filter(function (y) { return y.fonction === fn; })[0], m = x && C.membre(S, x.membreId);
+      if (m) out.push({ v: m.nom, lab: fn + ' · ' + m.nom });
+    });
+    return out;
+  }
+  function nameSugg(fid, q) {
+    var n = C.norm(q || ''), bur = detenteurs(), list;
+    if (!n || bur.some(function (d) { return C.norm(d.v) === n; })) list = bur;
+    else {
+      var toks = n.split(' ').filter(Boolean);
+      var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
+      var rank = function (m) { return C.norm(m.nom).indexOf(n) === 0 ? 0 : 1; };
+      list = S.membres.filter(hit).sort(function (a, b) { return rank(a) - rank(b) || C.byName(a, b); }).slice(0, 6)
+        .map(function (m) { var fn = C.fonctionDe(S, ex(), m.id); return { v: m.nom, lab: (fn ? fn + ' · ' : '') + m.nom }; });
+    }
+    return list.map(function (d) { return '<button type="button" class="sg' + (C.norm(d.v) === n ? ' on' : '') + '" data-act="name-pick" data-for="' + fid + '" data-v="' + E(d.v) + '">' + E(d.lab) + '</button>'; }).join('');
+  }
+  function resetPay(f) { ui[f] = 'E'; ui['det_' + f] = ''; }
+  function fonctionNom(nom) {
+    var m = S.membres.filter(function (x) { return C.norm(x.nom) === C.norm(nom); })[0];
+    return m ? C.fonctionDe(S, ex(), m.id) : '';
+  }
+  function payToggle(f) {
+    if (ui.lotId && f !== 'payD') return '<p class="muted">Argent déjà reçu dans le montant global.</p>';
+    var v = ui[f] || 'E', h = '<div class="seg2 n3" role="group" aria-label="Où est l\'argent">' +
+      [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    if (v === 'AR') {
+      var dv = ui['det_' + f] || '';
+      h += '<label class="fld"><span class="fl">Argent détenu par</span><input id="det-' + f + '" value="' + E(dv) + '" autocomplete="off" placeholder="Nom de la personne qui a reçu l\'argent"></label>' +
+        '<div class="sugg" id="sg-det-' + f + '">' + nameSugg('det-' + f, dv) + '</div>' +
+        '<p class="muted">L\'opération compte dans les rapports et les listes, mais l\'argent n\'est pas encore entre vos mains. Vous enregistrerez sa remise depuis l\'écran Caisse.</p>';
+    }
+    return h;
+  }
+  function payOk(f) {
+    if (ui.lotId && f !== 'payD') return true;
+    if ((ui[f] || 'E') !== 'AR') return true;
+    if (!(ui['det_' + f] || '').trim()) { toast('Indiquez qui détient l\'argent.'); return false; }
+    return true;
+  }
+  function payFields(f) { var v = ui[f] || 'E'; return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
+  function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; return o; }
+  function opRow(o) {
+    if (o.sens === 'T') {
+      var tl = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
+      var ts = o.de === 'AR' ? 'Reçu en ' + (o.vers === 'OM' ? 'Orange Money' : 'espèces') : 'Mouvement entre espèces et Orange Money';
+      return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(tl) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + ts + '</span></span><span class="amt">⇄&nbsp;' + E(C.num(o.montant)) + '</span></button>';
+    }
+    if (o.lot) return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s">' + C.frDate(o.date) + ' · montant global' + (o.montant ? ', reste ' + E(C.num(o.montant)) + ' à détailler' : ', entièrement détaillé') + '</span></span><span class="amt in">+&nbsp;' + E(C.num(o.montantTotal)) + '</span></button>';
+    var r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null;
+    var who = m ? m.nom : (o.libelle || (o.sens === 'R' ? 'Collecte globale' : (r ? (r.libDepense || r.nom) : 'Dépense')));
+    return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+      '<span class="amt ' + (o.sens === 'R' ? 'in' : 'out') + '">' + (o.sens === 'R' ? '+' : '−') + '&nbsp;' + E(C.num(o.montant)) + '</span></button>';
+  }
+
+  /* ---------- Caisse ---------- */
+  function assessCard() {
+    var ap = C.assessParoisse(S, ex(), C.today()); if (!ap) return '';
+    var h = '<div class="card"><div class="sec-h" style="margin:0"><h3>' + E(ap.rub.libDepense || 'Assessment de la paroisse') + '</h3><button class="btn sm" data-act="new-q">Montant fixé</button></div>';
+    if (!ap.rows.length) return h + '<p class="muted">À chaque trimestre, saisissez le montant fixé par la paroisse. L\'application suit ce qui est versé et ce qui reste à verser.</p></div>';
+    h += '<div class="list compact">' + ap.rows.map(function (x) {
+      var pill = x.statut === 'solde' ? '<span class="pill ok">Soldé</span>' : x.statut === 'retard' ? '<span class="pill late">Reste ' + E(C.num(x.reste)) + '</span>' : '<span class="pill due">Reste ' + E(C.num(x.reste)) + '</span>';
+      return '<button class="row" data-act="edit-q" data-id="' + x.t.id + '"><span class="row-main"><span class="t">' + C.trimLabel(x.t.num) + '</span><span class="s">' + C.frDate(x.t.date) + ' · fixé ' + E(C.num(x.t.montant)) + '</span></span>' + pill + '</button>';
+    }).join('') + '</div>';
+    h += '<div class="kv"><span>Fixé par la paroisse</span><span class="amt">' + X(ap.fixe) + '</span></div><div class="kv"><span>Versé</span><span class="amt">' + X(ap.verse) + '</span></div>' +
+      '<div class="kv strong"><span>Reste à verser</span><span class="amt">' + X(ap.reste) + '</span></div>' + (ap.avance ? '<div class="kv"><span>Versé en avance</span><span class="amt">' + X(ap.avance) + '</span></div>' : '');
+    if (ap.reste > 0) h += '<button class="btn sm" data-act="pay-q">Enregistrer un versement</button>';
+    return h + '</div>';
+  }
+  function shTrim(id) {
+    var e = ex(), ts = (S.trimestres || []).filter(function (t) { return t.exId === e.id; });
+    var used = ts.map(function (t) { return t.num; }), nx = [1, 2, 3, 4].filter(function (n) { return used.indexOf(n) < 0; })[0] || 1;
+    var q = id ? ts.filter(function (t) { return t.id === id; })[0] : { num: nx, date: C.today(), montant: '' };
+    return '<div class="panel-h"><h2>Assessment de la paroisse</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="Q" data-id="' + (id || '') + '">' + segCtl('q-num', String(q.num), [['1', '1er'], ['2', '2e'], ['3', '3e'], ['4', '4e']], 'Trimestre') +
+      '<div class="grid2"><label>Date de la trimestrielle<input type="date" id="q-date" value="' + q.date + '"></label><label>Montant fixé (XAF)<input id="q-mt" inputmode="numeric" value="' + (q.montant || '') + '" placeholder="0"></label></div>' +
+      '<p class="muted">Les versements se saisissent comme une dépense imputée à l\'assessment de la paroisse. Ils soldent les trimestres dans l\'ordre.</p>' +
+      '<button class="btn primary wide" type="submit">Enregistrer</button>' +
+      (id ? '<button type="button" class="btn danger" data-act="del-q" data-id="' + id + '">' + (ui.confirm === 'q:' + id ? 'Confirmer la suppression' : 'Supprimer ce trimestre') + '</button>' : '') + '</form>';
+  }
+  function vPoint() {
+    var t = C.today(), caisse = C.soldeCaisse(S, t), fa = C.fondsAffectes(S, t);
+    var somme = fa.reduce(function (a, x) { return a + x.solde; }, 0);
+    var h = '';
+    var lastSe = null; C.seancesSorted(S).forEach(function (s) { if (s.date <= t) lastSe = s; });
+    if (lastSe && (!S.config.lastBackup || S.config.lastBackup < lastSe.date)) h += '<div class="note">Aucune sauvegarde depuis la ' + C.ordinal(lastSe.numero) + ' mensuelle du ' + C.frDate(lastSe.date) + '. <button type="button" class="link" data-act="backup">Sauvegarder maintenant</button></div>';
+    if (!S.membres.length && !S.operations.length) h += '<div class="card"><h3>Bienvenue dans LB ACH</h3><p class="muted">La caisse est vide. Si vous avez une sauvegarde, restaurez-la depuis les réglages pour retrouver vos adhérents et vos opérations. Sinon, commencez par y indiquer le trésorier, le bureau et le solde de départ.</p><button class="btn primary wide" data-act="tab" data-tab="reglages">Ouvrir les réglages</button></div>';
+    var sE = C.soldeMode(S, 'E', t), sOM = C.soldeMode(S, 'OM', t), ar = C.aRecevoir(S, t), sAR = ar.reduce(function (a, x) { return a + x.montant; }, 0);
+    h += '<section class="solde"><div class="lbl">Solde en caisse</div><div class="big">' + X(caisse) + '</div>' +
+      '<div class="rows"><div class="kv"><span>En espèces</span><span class="amt">' + X(sE) + '</span></div><div class="kv"><span>Sur Orange Money</span><span class="amt">' + X(sOM) + '</span></div>' +
+      (sAR ? '<div class="kv"><span>À recevoir</span><span class="amt">' + X(sAR) + '</span></div>' : '') + '</div>';
+    if (fa.length) {
+      h += '<div class="rows">' + fa.map(function (x) { return '<div class="kv"><span>' + E(x.rub.nom) + '</span><span class="amt">' + X(x.solde) + '</span></div>'; }).join('') +
+        '<div class="kv strong"><span>Solde disponible</span><span class="amt">' + X(caisse - somme) + '</span></div></div>';
+    }
+    h += '</section>';
+    var lc = S.controles[S.controles.length - 1];
+    h += '<div class="card form"><div class="sec-h" style="margin:0"><h3>Contrôle de caisse</h3><button type="button" class="btn sm" data-act="new-tr">Retrait ou dépôt</button></div>' +
+      '<p class="muted">Comparez l\'argent réel aux soldes de l\'application\u00a0: ' + X(sE) + ' en espèces, ' + X(sOM) + ' sur Orange Money pour la chapelle.</p>' +
+      '<div class="grid2"><label>Espèces comptées<input id="ct-e" inputmode="numeric" placeholder="Compté" autocomplete="off"></label><label>Solde Orange Money<input id="om-solde" inputmode="numeric" placeholder="Affiché" autocomplete="off"></label></div>' +
+      '<p id="ct-e-res" class="muted" aria-live="polite"></p><p id="om-part" class="muted" aria-live="polite"></p>' +
+      '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle des espèces</button>' +
+      (lc ? '<p class="muted">Dernier contrôle le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') + '</div>';
+    if (ar.length) {
+      h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Opérations saisies dont l\'argent n\'est pas encore entre vos mains.</p><div class="list compact">' +
+        ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (fn ? E(fn) + ' · ' : '') + 'Détient ' + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
+    }
+    var lo = C.lotsOuverts(S);
+    if (lo.length) {
+      h += '<div class="card"><h3>Détail en attente</h3><p class="muted">Montants reçus dont le détail par adhérent reste à saisir.</p><div class="list compact">' +
+        lo.map(function (o) { return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s wrap">Reçu le ' + C.frDate(o.date) + ' · ' + E(C.num(o.montantTotal)) + ' · reste ' + E(C.num(o.montant)) + '</span></span><button type="button" class="btn sm" data-act="lot-go" data-id="' + o.id + '">Détailler</button></div>'; }).join('') + '</div></div>';
+    }
+    h += assessCard();
+    var ss = C.seancesSorted(S).slice().reverse();
+    h += '<div class="sec-h"><h2>Mensuelles</h2><button class="btn sm" data-act="new-seance">Nouvelle mensuelle</button></div>';
+    if (!ss.length) h += '<p class="empty">Aucune mensuelle. Créez la prochaine pour pouvoir sortir son rapport.</p>';
+    else h += '<div class="list">' + ss.map(function (s) {
+      return '<div class="row"><button class="row-main" data-act="edit-seance" data-id="' + s.id + '"><span class="t">' + C.ordinal(s.numero) + ' mensuelle</span><span class="s">' + C.frDate(s.date) + ' · clôture ' + X(C.soldeCaisse(S, s.date)) + '</span></button>' +
+        '<button class="btn sm" data-act="go-rapport" data-id="' + s.id + '">Rapport</button></div>';
+    }).join('') + '</div>';
+    var ops = S.operations.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, 15);
+    h += '<div class="sec-h"><h2>Dernières opérations</h2></div>';
+    h += ops.length ? '<div class="list">' + ops.map(opRow).join('') + '</div>' : '<p class="empty">Aucune opération. Les encaissements et dépenses saisis apparaîtront ici.</p>';
+    return h;
+  }
+
+  /* ---------- Saisie ---------- */
+  function vSaisie() {
+    var h = '<div class="seg">' + [['R', 'Encaissement'], ['D', 'Dépense'], ['L', 'Dictée / liste']].map(function (k) { return '<button class="' + (ui.mode === k[0] ? 'on' : '') + '" data-act="mode" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
+    var lot = ui.lotId ? S.operations.filter(function (o) { return o.id === ui.lotId; })[0] : null;
+    if (ui.lotId && (!lot || !lot.montant)) { ui.lotId = null; lot = null; }
+    if (lot) h += '<div class="note">Détail du montant reçu le ' + C.frDate(lot.date) + (lot.libelle ? ' (' + E(lot.libelle) + ')' : '') + ' : reste <strong>' + X(lot.montant) + '</strong> à détailler. Les saisies ci-dessous sont rattachées à ce montant. <button type="button" class="link" data-act="lot-end">Terminer</button></div>';
+    if (ui.mode === 'R') h += '<div class="seg2 sm n3" role="group" aria-label="Type de saisie">' + [['un', 'Un adhérent'], ['feuille', 'Feuille'], ['lot', 'Montant global']].filter(function (o) { return !(lot && o[0] === 'lot'); }).map(function (o) { return '<button type="button" class="' + (ui.rMode === o[0] ? 'on' : '') + '" data-act="rmode" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    return h + (ui.mode === 'R' ? (ui.rMode === 'feuille' ? fFeuille() : ui.rMode === 'lot' && !lot ? fLot() : fR()) : ui.mode === 'D' ? fD() : fL());
+  }
+  function fLot() {
+    return '<form class="card form" data-form="Lot"><p class="muted">Pour l\'argent qui vous est remis en un seul montant, par exemple les résultats d\'une mensuelle, avant d\'en connaître le détail. Il entre dans votre caisse tout de suite, et vous le détaillerez ensuite depuis l\'écran Caisse.</p>' +
+      '<div class="grid2"><label>Date<input type="date" id="lot-date" value="' + ui.date + '"></label><label>Montant reçu (XAF)<input id="lot-mt" inputmode="numeric" autocomplete="off" placeholder="0"></label></div>' +
+      '<label>Objet<input id="lot-lib" value="Résultats de la mensuelle" autocomplete="off"></label>' +
+      '<label>Remis par (facultatif)<input id="lot-det" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-lot-det">' + nameSugg('lot-det', '') + '</div>' +
+      segCtl('lot-mode', 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
+      '<button class="btn primary wide" type="submit">Enregistrer le montant reçu</button></form>';
+  }
+  function lotCtx() { return ui.lotId ? S.operations.filter(function (o) { return o.id === ui.lotId; })[0] : null; }
+  function lotCheck(total) {
+    var l = lotCtx(); if (!l) return true;
+    if (total > l.montant) { toast('Ce détail dépasse de ' + C.xaf(total - l.montant) + ' le montant restant. Vérifiez les montants, ou terminez le détail et saisissez la différence à part.'); return false; }
+    return true;
+  }
+  function lotApply(o) { var l = lotCtx(); if (l) { o.lotId = l.id; o.mode = l.mode; delete o.det; } return o; }
+  function lotAfter() { var l = lotCtx(); C.majLots(S); if (l && !l.montant) { ui.lotId = null; return ' Le montant global est entièrement détaillé.'; } return l ? ' Reste à détailler : ' + C.xaf(l.montant) + '.' : ''; }
+  function backNote(d) {
+    var s = C.seanceCouvrant(S, d); if (!s) return '';
+    return '<p class="note">Cette date relève de la ' + C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date) + ', dont le rapport est déjà fait. L\'opération en changera les chiffres. Si l\'argent vient d\'être reçu, prenez la date du jour.</p>';
+  }
+  function fFeuille() {
+    var r = C.rub(S, ui.rubR), e = ex();
+    var h = '<div class="card form"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label><label>Rubrique' + pickBtn('rubR') + '</label></div>' + backNote(ui.date) + payToggle('payR');
+    if (!r) return h + '</div>';
+    if (r.collecte === 'globale') return h + '<p class="note">Cette rubrique se saisit en un seul montant : utilisez « Un adhérent ».</p></div>';
+    var insc = C.norm(r.nom).indexOf('INSCRIPTION') >= 0, filt = ui.feFiltre || (insc ? 'tous' : 'inscrits');
+    h += segCtl('fe-filtre', filt, [['inscrits', 'Inscrits'], ['tous', 'Tous les adhérents']]) + '</div>';
+    var list = membresSorted().filter(function (m) { return filt === 'tous' || (m.inscrits || []).indexOf(e.id) >= 0; });
+    var deja = {}; S.operations.forEach(function (o) { if (o.sens === 'R' && o.date === ui.date && o.rubriqueId === r.id && o.membreId) deja[o.membreId] = (deja[o.membreId] || 0) + o.montant; });
+    if (!list.length) return h + '<p class="empty">Aucun inscrit pour cet exercice. Choisissez « Tous les adhérents ».</p>';
+    h += '<div class="list fe-list">' + list.map(function (m, i) {
+      return '<div class="fe-row"><span class="num">' + (i + 1) + '</span><span class="fe-n"><span class="t">' + E(m.nom) + '</span>' + (deja[m.id] ? '<span class="s">Déjà ' + X(deja[m.id]) + ' ce jour</span>' : '') + '</span>' +
+        '<span class="fe-in">' + (r.montantDefaut ? '<button type="button" class="btn sm ghost fe-fill" data-act="fe-fill" data-id="' + m.id + '">' + E(C.num(r.montantDefaut)) + '</button>' : '') +
+        '<input class="fe-mt" data-fe="' + m.id + '" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="0" aria-label="Montant de ' + E(m.nom) + '" value="' + E(ui.fe[m.id] || '') + '"></span></div>';
+    }).join('') + '</div>';
+    h += '<div class="fe-bar"><span id="fe-tot">' + feTotal() + '</span><button class="btn primary" data-act="fe-ok">Enregistrer</button></div>';
+    return h;
+  }
+  function ctCheck() {
+    var el = $('#ct-e'), out = $('#ct-e-res'); if (!el || !out) return;
+    if (!el.value.trim()) { out.textContent = ''; return; }
+    var v = amountIn(el.value), att = C.soldeMode(S, 'E', C.today());
+    out.innerHTML = v === att ? 'Espèces conformes.' : v < att ? 'Il manque <strong>' + X(att - v) + '</strong> en espèces.' : 'Excédent de <strong>' + X(v - att) + '</strong> en espèces.';
+  }
+  function feTotal() {
+    var n = 0, t = 0; Object.keys(ui.fe).forEach(function (k) { var v = amountIn(ui.fe[k]); if (v) { n++; t += v; } });
+    return n + ' montant' + (n > 1 ? 's' : '') + ' · ' + X(t);
+  }
+  function sugg(q) {
+    var n = C.norm(q);
+    function rank(m) { var nm = C.norm(m.nom); return nm.indexOf(n) === 0 ? 0 : (' ' + nm).indexOf(' ' + n) >= 0 ? 1 : 2; }
+    var list = n ? S.membres.filter(function (m) { return C.norm(m.nom).indexOf(n) >= 0; }).sort(function (a, b) { return rank(a) - rank(b) || C.byName(a, b); }).slice(0, 6) : [];
+    var h = list.map(function (m) { return '<button type="button" class="sg" data-act="pick-m" data-id="' + m.id + '">' + E(m.nom) + '</button>'; }).join('');
+    if (n && !S.membres.some(function (m) { return C.norm(m.nom) === n; })) h += '<button type="button" class="sg new" data-act="create-m">Créer l\'adhérent « ' + E(q.trim()) + ' »</button>';
+    return h;
+  }
+  function fR() {
+    var m = ui.membreSel ? C.membre(S, ui.membreSel) : null;
+    var h = '<form class="card form" data-form="R"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label><label>Rubrique' + pickBtn('rubR') + '</label></div>' + backNote(ui.date);
+    var rg = C.rub(S, ui.rubR), glob = rg && rg.collecte === 'globale';
+    if (glob) h += '<p class="note">Collecte globale : saisissez le montant total recueilli, sans nom.</p>';
+    else h += '<label for="m-q">Adhérent</label>';
+    if (glob) { }
+    else if (m || ui.sansNom) h += '<div class="chip-sel"><span>' + (m ? E(m.nom) : 'Sans nom (quête, collecte)') + '</span><button type="button" class="link" data-act="clear-m">Changer</button></div>';
+    else h += '<input id="m-q" type="search" placeholder="Tapez un nom" autocomplete="off" value="' + E(ui.mq) + '"><div id="m-sugg" class="sugg">' + sugg(ui.mq) + '</div>';
+    var rr = C.rub(S, ui.rubR), dflt = rr && rr.montantDefaut ? String(rr.montantDefaut) : '';
+    h += '<label>Montant (XAF)<input id="f-mt" inputmode="numeric" autocomplete="off" placeholder="0" value="' + E(ui.amt || dflt) + '"></label>' + payToggle('payR');
+    h += '<button class="btn primary wide" type="submit">Enregistrer l\'encaissement</button></form>';
+    var r = C.rub(S, ui.rubR);
+    var list = S.operations.filter(function (o) { return o.sens === 'R' && o.date === ui.date && o.rubriqueId === ui.rubR; });
+    var tot = list.reduce(function (a, o) { return a + o.montant; }, 0);
+    h += '<div class="sec-h"><h2>' + E(r ? r.nom : '') + ' du ' + C.frDate(ui.date) + '</h2><span class="amt">' + X(tot) + '</span></div>';
+    h += list.length ? '<div class="list">' + list.slice().reverse().map(opRow).join('') + '</div>' : '<p class="empty">Aucun encaissement pour cette rubrique à cette date.</p>';
+    return h;
+  }
+  function impOptions(sel) {
+    var rs = openRubs(), ch = rs.filter(function (r) { return r.type !== 'affecte'; }), fa = rs.filter(function (r) { return r.type === 'affecte'; });
+    function opt(r) { return '<option value="' + r.id + '"' + (r.id === sel ? ' selected' : '') + '>' + E(r.nom) + '</option>'; }
+    return '<option value=""' + (!sel ? ' selected' : '') + '>Fonctionnement</option>' +
+      (ch.length ? '<optgroup label="Rubriques de la chapelle">' + ch.map(opt).join('') + '</optgroup>' : '') +
+      (fa.length ? '<optgroup label="Fonds affectés">' + fa.map(opt).join('') + '</optgroup>' : '');
+  }
+  function motifSugg(q) {
+    var n = C.norm(q), all = C.motifs(S);
+    var list = (n ? all.filter(function (m) { return C.norm(m).indexOf(n) >= 0 && C.norm(m) !== n; }) : all).slice(0, 6);
+    ui.motifList = list;
+    return list.map(function (m, i) { return '<button type="button" class="sg" data-act="pick-motif" data-i="' + i + '">' + E(m) + '</button>'; }).join('');
+  }
+  function fD() {
+    var h = '<form class="card form" data-form="D"><label>Date<input type="date" id="d-date" value="' + ui.date + '" required></label>' + backNote(ui.date) +
+      '<label>Motif<input id="d-lib" placeholder="Ex. photocopies, transport de l\'aumônier" autocomplete="off" autocorrect="off" spellcheck="false" value="' + E(ui.dLib) + '"></label>' +
+      '<div id="d-sugg" class="sugg">' + motifSugg(ui.dLib) + '</div>' +
+      '<label>Montant (XAF)<input id="d-mt" inputmode="numeric" placeholder="0" autocomplete="off" value="' + E(ui.dMt) + '"></label>' +
+      payToggle('payD') + '<label>Imputer à' + pickBtn('rubD') + '</label>' +
+      '<p class="muted">Laissez « Fonctionnement » pour les besoins courants. Choisissez une rubrique quand la dépense consomme sa ligne du budget ou un fonds affecté, par exemple l\'assessment versé à la paroisse. Le motif est alors facultatif : le rapport affiche le nom de la rubrique.</p>' +
+      '<button class="btn primary wide" type="submit">Enregistrer la dépense</button></form>';
+    var list = S.operations.filter(function (o) { return o.sens === 'D' && o.date === ui.date; });
+    var tot = list.reduce(function (a, o) { return a + o.montant; }, 0);
+    h += '<div class="sec-h"><h2>Dépenses du ' + C.frDate(ui.date) + '</h2><span class="amt">' + X(tot) + '</span></div>';
+    h += list.length ? '<div class="list">' + list.slice().reverse().map(opRow).join('') + '</div>' : '<p class="empty">Aucune dépense à cette date.</p>';
+    return h;
+  }
+  function fL() {
+    var h = '<form class="card form" data-form="L"><h3>Dicter ou coller</h3>' +
+      '<p class="muted">' + (micDispo() ? 'Touchez « Dicter » et parlez, ou collez une liste reçue sur WhatsApp.' : 'Touchez la zone de texte puis le micro du clavier, ou collez une liste reçue sur WhatsApp.') + ' Pour chaque personne : le nom, la rubrique, le montant. Par exemple : « Nom Prénom assessment 15 000 ».</p>' +
+      '<div class="grid2"><label>Date<input type="date" id="l-date" value="' + ui.impDate + '"></label><label>Rubrique par défaut' + pickBtn('impRub') + '</label></div>' + backNote(ui.impDate) +
+      payToggle('payL') + (micDispo() ? '<button type="button" class="btn mic" id="mic-btn" data-act="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Dicter</span></button><p class="muted" id="mic-st" hidden></p>' : '') +
+      '<textarea id="l-txt" rows="5" placeholder="Nom Prénom assessment 15 000…">' + E(ui.impTxt) + '</textarea>' +
+      '<p class="muted">La rubrique par défaut vaut pour les personnes dont la rubrique n\'est pas dite.</p><button id="l-go" class="btn wide' + (ui.impTxt.trim() && !ui.impDone ? ' primary' : '') + '" type="submit">' + (ui.impDone ? 'Analyse faite' : 'Analyser') + '</button></form>';
+    h += '<details class="more card"><summary>Liste manuscrite en photo</summary><p class="muted">Envoyez la photo à Claude avec cette consigne, puis collez sa réponse dans la zone ci-dessus.</p><div class="quote" id="prompt-txt">' + E(PROMPT) + '</div><button class="btn sm" data-act="copy-prompt">Copier la consigne</button></details>';
+    if (ui.imp) h += importCard();
+    return h;
+  }
+  function importCard() {
+    var tot = 0, n = 0;
+    var h = '<div class="card"><h3>Contrôler et valider</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant la validation.</p>';
+    if (ui.imp.entete && !ui.imp.rubEntete) {
+      var tn = ui.imp.entete.replace(/\(.*?\)/g, ' ').replace(/\b(contributions?|cotisations?|liste|montants?|en|fcfa|cfa)\b/gi, ' ').replace(/[:;,.]+/g, ' ').replace(/\s+/g, ' ').trim();
+      h += '<div class="note">La liste a pour titre « ' + E(ui.imp.entete) + ' », mais aucune rubrique ouverte ne correspond. Les lignes vont pour l\'instant à la rubrique par défaut.' + (tn ? ' <button type="button" class="link" data-act="rub-titre" data-v="' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + '">Créer la rubrique « ' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + ' »</button>' : '') + '</div>';
+    } else if (ui.imp.rubEntete) h += '<p class="muted">Rubrique reprise du titre de la liste : <strong>' + E((C.rub(S, ui.imp.rubEntete) || {}).nom || '') + '</strong>.</p>';
+    h += '<div class="imp">';
+    ui.imp.forEach(function (r, i) {
+      var on = (r.glob || (r.membreId && r.membreId !== 'ignorer')) && r.montant > 0; if (on) { tot += r.montant; n++; }
+      var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
+      h += '<div class="imp-row' + (!on ? ' off' : '') + '"><div class="brut">« ' + E(r.brut) + ' »' + (flags ? ' ' + flags : '') + '</div>' +
+        (r.glob ? '<p class="muted" style="margin:0">Collecte globale, sans nom</p>' : pickField('imp-m-' + i, 'memImp', r.membreId, { nouveau: r.nom, sugg: r.sugg }, ' data-imp="m" data-i="' + i + '"') +
+          ((r.douteux || r.membreId === 'nouveau' || r.membreId === 'ignorer') && r.sugg && r.sugg.length ? '<div class="sugg imp-sugg"><span class="s">Vouliez-vous dire :</span>' + r.sugg.map(function (id) { var mm = C.membre(S, id); return mm ? '<button type="button" class="sg' + (id === r.membreId ? ' on' : '') + '" data-act="imp-pick" data-i="' + i + '" data-id="' + id + '">' + E(mm.nom) + '</button>' : ''; }).join('') + '</div>' : '')) +
+        '<div class="imp-f">' + pickField('imp-r-' + i, 'rubOpen', r.rubriqueId, null, ' data-imp="r" data-i="' + i + '"') +
+        '<input data-imp="mt" data-i="' + i + '" inputmode="numeric" value="' + (r.montant || '') + '" placeholder="Montant" aria-label="Montant"></div></div>';
+    });
+    h += '</div>';
+    var ta = ui.imp.totalAnnonce;
+    if (ta) h += ta === tot ? '<p class="note ok">Total de la liste : ' + X(ta) + '. Il correspond aux lignes retenues.</p>' : '<p class="note">Total de la liste : ' + X(ta) + ', total des lignes retenues : ' + X(tot) + '. Écart de ' + X(Math.abs(ta - tot)) + ' : vérifiez les montants.</p>';
+    h += '<button class="btn primary wide" data-act="imp-ok"' + (n ? '' : ' disabled') + '>Enregistrer ' + n + ' contribution' + (n > 1 ? 's' : '') + ' · ' + X(tot) + '</button></div>';
+    return h;
+  }
+
+  /* ---------- Adhérents ---------- */
+  function totalsMembres() {
+    var e = ex(), t = {};
+    S.operations.forEach(function (o) { if (o.sens === 'R' && o.membreId && o.date >= e.debut && o.date <= e.fin) t[o.membreId] = (t[o.membreId] || 0) + o.montant; });
+    return t;
+  }
+  function dateInscription(m, e) {
+    var ri = S.rubriques.filter(function (r) { return C.norm(r.nom).indexOf('INSCRIPTION') >= 0; }).map(function (r) { return r.id; });
+    var d = null;
+    S.operations.forEach(function (o) { if (o.membreId === m.id && o.sens === 'R' && ri.indexOf(o.rubriqueId) >= 0 && o.date >= e.debut && o.date <= e.fin && (!d || o.date < d)) d = o.date; });
+    return d;
+  }
+  function membresRows() {
+    var e = ex(), q = C.norm(ui.q), tot = totalsMembres();
+    if (ui.insMode) {
+      var li = membresSorted().map(function (m, i) { return { m: m, n: i + 1 }; }).filter(function (x) { return !q || C.norm(x.m.nom).indexOf(q) >= 0; });
+      return '<div class="list">' + li.map(function (x) {
+        var ins = (x.m.inscrits || []).indexOf(e.id) >= 0;
+        return '<div class="row ins-row"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(x.m.nom) + '</span></span><div class="seg2 sm" role="group" aria-label="Inscription de ' + E(x.m.nom) + '">' +
+          '<button type="button" class="' + (ins ? 'on' : '') + '" data-act="ins-set" data-id="' + x.m.id + '" data-v="1">Inscrit</button><button type="button" class="' + (!ins ? 'on' : '') + '" data-act="ins-set" data-id="' + x.m.id + '" data-v="0">Non</button></div></div>';
+      }).join('') + '</div>';
+    }
+    var list = membresSorted();
+    if (ui.mfilter === 'inscrits') {
+      list = list.filter(function (m) { return (m.inscrits || []).indexOf(e.id) >= 0; });
+      list.forEach(function (m) { m._di = dateInscription(m, e) || '9999'; });
+      list.sort(function (a, b) { return a._di < b._di ? -1 : a._di > b._di ? 1 : C.byName(a, b); });
+    }
+    list = list.map(function (m, i) { return { m: m, n: i + 1 }; }).filter(function (x) { return !q || C.norm(x.m.nom).indexOf(q) >= 0; });
+    if (!list.length) return '<p class="empty">Aucun adhérent ne correspond.</p>';
+    return '<div class="list">' + list.map(function (x) {
+      var m = x.m, ins = (m.inscrits || []).indexOf(e.id) >= 0;
+      var sub = ui.mfilter === 'inscrits' ? (m._di !== '9999' ? 'Inscrit le ' + C.frDate(m._di) : 'Inscrit') + ' · versé ' + X(tot[m.id] || 0) : 'Versé sur l\'exercice : ' + X(tot[m.id] || 0);
+      return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + sub + '</span></span>' + (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function vMembres() {
+    var e = ex(), nIns = S.membres.filter(function (m) { return (m.inscrits || []).indexOf(e.id) >= 0; }).length;
+    return '<div class="sec-h"><h2>Adhérents</h2><button class="btn sm" data-act="open-m" data-id="">Nouvel adhérent</button></div>' +
+      '<div class="counts"><div><b>' + S.membres.length + '</b><span>adhérents</span></div><div><b>' + nIns + '</b><span>inscrit' + (nIns > 1 ? 's' : '') + ' ' + E(e.libelle.replace(' (exemple)', '')) + '</span></div></div>' +
+      (ui.insMode ? '<div class="note">Touchez « Inscrit » pour chaque membre inscrit en ' + E(e.libelle.replace(' (exemple)', '')) + '. Les autres restent non inscrits. <button type="button" class="link" data-act="ins-mode">Terminé</button></div>' :
+        '<button type="button" class="btn sm" data-act="ins-mode">Gérer les inscriptions ' + E(e.libelle.replace(' (exemple)', '')) + '</button>') +
+      (ui.insMode ? '<input id="q" type="search" placeholder="Rechercher" value="' + E(ui.q) + '" aria-label="Rechercher un adhérent">' :
+        '<div class="grid2"><input id="q" type="search" placeholder="Rechercher" value="' + E(ui.q) + '" aria-label="Rechercher un adhérent">' + segCtl('mfilter', ui.mfilter, [['tous', 'Tous'], ['inscrits', 'Inscrits']]) + '</div>') +
+      '<div id="mlist">' + membresRows() + '</div>';
+  }
+  function shMembre(id) {
+    var e = ex(), m = id ? C.membre(S, id) : { nom: '', tel: '', inscrits: [e.id] };
+    var ins = (m.inscrits || []).indexOf(e.id) >= 0;
+    var h = '<div class="panel-h"><h2>' + (id ? E(m.nom) : 'Nouvel adhérent') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="M" data-id="' + (id || '') + '"><label>Noms et prénoms<input id="m-nom" value="' + E(m.nom) + '" required autocomplete="off"></label>' +
+      '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
+      '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
+    if (id) {
+      var ops = S.operations.filter(function (o) { return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      var tot = ops.reduce(function (a, o) { return a + o.montant; }, 0), nAll = S.operations.filter(function (o) { return o.membreId === id; }).length;
+      h += '<div class="sec-h"><h3>Versements ' + E(e.libelle) + '</h3><span class="amt">' + X(tot) + '</span></div>';
+      h += ops.length ? '<div class="list">' + ops.map(opRow).join('') + '</div>' : '<p class="empty">Aucun versement sur l\'exercice.</p>';
+      h += '<h3>Relevé de l\'adhérent</h3>' + docBar('releve', id);
+      var others = membresSorted().filter(function (x) { return x.id !== id; });
+      h += '<details class="more"' + (ui.confirm && ui.confirm.indexOf(id) > 0 ? ' open' : '') + '><summary>Fusionner ou supprimer</summary><p class="muted">Fusionner reporte tous les versements de cette fiche sur l\'adhérent choisi, puis supprime cette fiche. Utile pour un doublon.</p>' +
+        pickField('m-fus', 'memFus', ui.fusTarget || '', { exclude: id }) +
+        '<button class="btn sm' + (ui.confirm === 'fus:' + id ? ' danger' : '') + '" data-act="fusion" data-id="' + id + '">' + (ui.confirm === 'fus:' + id ? 'Confirmer la fusion' : 'Fusionner') + '</button>' +
+        (nAll ? '<p class="muted">Suppression impossible : cette fiche porte ' + nAll + ' opération' + (nAll > 1 ? 's' : '') + '. Fusionnez-la plutôt.</p>' :
+          '<button class="btn sm danger" data-act="del-m" data-id="' + id + '">' + (ui.confirm === 'delm:' + id ? 'Confirmer la suppression' : 'Supprimer la fiche') + '</button>') + '</details>';
+    }
+    return h;
+  }
+
+  /* ---------- Rubriques ---------- */
+  function clotRecente(r, e) {
+    if (r.dateCloture) return r.dateCloture >= e.debut;
+    return S.operations.some(function (o) { return o.rubriqueId === r.id && o.date >= e.debut; });
+  }
+  function vRubriques() {
+    var e = ex(), t = C.today(), rs = C.rubsOrdered(S);
+    var groups = [
+      ['Budget de la chapelle', function (r) { return r.ouverte !== false && r.type !== 'affecte' && (r.budgets || {})[e.id] > 0; }],
+      ['Fonds affectés', function (r) { return r.ouverte !== false && r.type === 'affecte'; }],
+      ['Hors budget', function (r) { return r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
+      ['Clôturées', function (r) { return r.ouverte === false && clotRecente(r, e); }]
+    ];
+    var h = '<div class="sec-h"><h2>Rubriques</h2><button class="btn sm" data-act="open-r" data-id="">Nouvelle rubrique</button></div><p class="muted">Montants de l\'exercice ' + E(e.libelle) + '. Touchez une rubrique pour la modifier ou sortir son état.</p>';
+    var tfo = C.totalFonctionnement(S, e.debut, e.fin < t ? e.fin : t);
+    groups.forEach(function (g) {
+      var list = rs.filter(g[1]); if (!list.length) return;
+      h += '<h3>' + g[0] + '</h3><div class="list compact">' + list.map(function (r) {
+        var tt = r.periode === 'duree' ? C.totaux(S, r, S.config.dateInitial, t) : C.totaux(S, r, e.debut, e.fin < t ? e.fin : t), b = r.periode === 'duree' ? 0 : (r.budgets || {})[e.id] || 0;
+        var right = '';
+        if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
+        else if (b) { var p = Math.round(tt.R / b * 100); right = '<span class="amt">' + p + ' %</span><span class="s">de ' + E(C.num(b)) + '</span>'; }
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s">Encaissé ' + E(C.num(tt.R)) + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) : '') + '</span>' +
+          (b && r.type !== 'affecte' ? '<span class="bar"><i style="width:' + Math.min(100, Math.round(tt.R / b * 100)) + '%"></i></span>' : '') + '</span><span class="right">' + right + '</span></button>';
+      }).join('') + '</div>';
+    });
+    var arch = rs.filter(function (r) { return r.ouverte === false && !clotRecente(r, e); });
+    if (arch.length) h += '<details class="more card"><summary>Archives des exercices précédents (' + arch.length + ')</summary><div class="list compact">' + arch.map(function (r) { return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s">Clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '</span></span></button>'; }).join('') + '</div></details>';
+    h += '<h3>Dépenses de fonctionnement</h3><div class="list compact"><div class="row" style="cursor:default"><span class="row-main"><span class="t">Fonctionnement</span><span class="s">Besoins courants : photocopies, transport, fournitures…</span></span><span class="amt out">' + X(tfo) + '</span></div></div>';
+    return h;
+  }
+  function moisExercice(e) {
+    var last = e.debut, t = C.today();
+    S.operations.forEach(function (o) { if (o.date >= e.debut && o.date <= e.fin && o.date > last) last = o.date; });
+    S.seances.forEach(function (s) { if (s.date >= e.debut && s.date <= e.fin && s.date > last) last = s.date; });
+    if (t >= e.debut && t <= e.fin && t > last) last = t;
+    var out = [], y = Number(e.debut.slice(0, 4)), m = Number(e.debut.slice(5, 7)), end = last.slice(0, 7);
+    while (true) { var k = y + '-' + (m < 10 ? '0' : '') + m; out.push(k); if (k >= end || out.length > 24) break; m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }
+  function contributeurs(r) {
+    var e0 = ex(), camp = r.periode === 'duree';
+    var e = camp ? { debut: S.config.dateInitial, fin: '9999-12-31', libelle: 'campagne' } : e0;
+    var ops = S.operations.filter(function (o) { return o.rubriqueId === r.id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin && o.date >= S.config.dateInitial; });
+    if (!ops.length) return '<p class="empty">Aucune contribution ' + (camp ? 'pour cette campagne' : 'sur l\'exercice') + '.</p>';
+    if (r.collecte === 'globale') {
+      var tg = ops.reduce(function (a, o) { return a + o.montant; }, 0);
+      return '<p class="muted">' + ops.length + ' collecte' + (ops.length > 1 ? 's' : '') + ' · total ' + X(tg) + '</p><div class="list">' + ops.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(opRow).join('') + '</div>';
+    }
+    var by = {}, total = 0;
+    ops.forEach(function (o) {
+      var k = o.membreId || '_anon', g = by[k] = by[k] || { tot: 0, mois: {} }, mk = o.date.slice(0, 7);
+      g.tot += o.montant; total += o.montant;
+      g.mois[mk] = g.mois[mk] || { s: 0, n: 0 }; g.mois[mk].s += o.montant; g.mois[mk].n++;
+    });
+    function nom(k) { if (k === '_anon') return 'Collecte globale'; var m = C.membre(S, k); return m ? m.nom : 'Adhérent supprimé'; }
+    var keys = Object.keys(by).filter(function (k) { return k !== '_anon'; });
+    keys.sort(function (a, b) { return (ui.etat.ordre === 'montant' ? by[b].tot - by[a].tot : 0) || C.byName({ nom: nom(a) }, { nom: nom(b) }); });
+    if (by._anon) keys.push('_anon');
+    var nNom = keys.filter(function (k) { return k !== '_anon'; }).length;
+    var h = '<p class="muted">' + nNom + ' contributeur' + (nNom > 1 ? 's' : '') + ' · total ' + X(total) + '. Touchez un nom pour voir le détail mensuelle par mensuelle.</p><div class="list">';
+    var ss = C.seancesSorted(S).filter(function (x) { return x.date >= e.debut && x.date <= e.fin; });
+    var per = ss.length ? ss.map(function (x) { return { k: x.id, lab: C.ordinal(x.numero) + ' mensuelle · ' + C.moisLabel(x.date.slice(0, 7)).toLowerCase() }; })
+      : moisExercice(e).map(function (mk) { return { k: mk, lab: C.moisLabel(mk) }; });
+    function perOf(d) { if (!ss.length) return d.slice(0, 7); for (var j = 0; j < ss.length; j++) if (d <= ss[j].date) return ss[j].id; return 'next'; }
+    var byP = {};
+    ops.forEach(function (o) { var k = o.membreId || '_anon', g = byP[k] = byP[k] || {}, pk = perOf(o.date); g[pk] = g[pk] || { s: 0, n: 0 }; g[pk].s += o.montant; g[pk].n++; });
+    keys.forEach(function (k, i) {
+      var g = by[k], gp = byP[k] || {}, nP = per.filter(function (x) { return gp[x.k]; }).length;
+      var rows = per.map(function (x) { var y = gp[x.k]; return y ? '<div class="kv"><span>' + E(x.lab) + (y.n > 1 ? ' <span class="s">(' + y.n + ' versements)</span>' : '') + '</span><span class="amt">' + X(y.s) + '</span></div>' : '<div class="kv nil"><span>' + E(x.lab) + '</span><span>Aucun versement</span></div>'; }).join('');
+      if (gp.next) rows += '<div class="kv"><span>Pour la prochaine mensuelle' + (gp.next.n > 1 ? ' <span class="s">(' + gp.next.n + ' versements)</span>' : '') + '</span><span class="amt">' + X(gp.next.s) + '</span></div>';
+      h += '<details class="acc"><summary><span class="num">' + (k === '_anon' ? '' : i + 1) + '</span><span class="sum-main"><span class="t">' + E(nom(k)) + '</span><span class="s">' + nP + (ss.length ? ' mensuelle' + (nP > 1 ? 's' : '') : ' mois') + ' sur ' + per.length + '</span></span><span class="amt">' + X(g.tot) + '</span></summary><div class="acc-in">' + rows + '</div></details>';
+    });
+    return h + '</div>';
+  }
+  function rubForm(id, r, e) {
+    return '<form class="form card" data-form="Rub" data-id="' + (id || '') + '"><label>Nom<input id="r-nom" value="' + E(r.nom) + '" required autocomplete="off"></label>' +
+      segCtl('r-type', r.type === 'affecte' ? 'affecte' : 'chapelle', [['chapelle', 'Rubrique de la chapelle'], ['affecte', 'Fonds affecté']], 'Nature') + '<div>' +
+      '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>' +
+      segCtl('r-col', r.collecte === 'globale' ? 'globale' : 'nominative', [['nominative', 'Par adhérent'], ['globale', 'Globale, sans nom']], 'Collecte') +
+      segCtl('r-per', r.periode === 'duree' ? 'duree' : 'exercice', [['exercice', 'Exercice (nov. à oct.)'], ['duree', 'Campagne entière']], 'Période suivie') +
+      segCtl('r-liste', r.liste === 'etat' ? 'etat' : 'pd', [['etat', 'État à date'], ['pd', 'Provisoire puis définitive']], 'Listes envoyées au groupe') +
+      segCtl('r-det', r.detail ? 'oui' : 'non', [['non', 'Total seul'], ['oui', 'Détail par nom']], 'Noms dans le rapport mensuel') +
+      segCtl('r-st', r.ouverte === false ? 'close' : 'ouverte', [['ouverte', 'Ouverte'], ['close', 'Clôturée']], 'Statut') +
+      '<label>Intitulé de ses dépenses dans le rapport (facultatif)<input id="r-ld" value="' + E(r.libDepense || '') + '" placeholder="Ex. Assessment de la paroisse" autocomplete="off"></label>' +
+      '<div class="grid2"><label>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
+      '<label>Montant habituel (facultatif, proposé à la saisie)<input id="r-md" inputmode="numeric" value="' + (r.montantDefaut || '') + '" placeholder="Aucun"></label>' +
+      '<label>Solde reporté à l\'ouverture (fonds affecté seulement)<input id="r-si" inputmode="numeric" value="' + (r.soldeInitial || '') + '" placeholder="0"></label>' +
+      '<p class="muted">Un fonds affecté (Opération construction, aide à un membre…) appartient à sa cause : son solde est déduit du solde réel de la chapelle.</p>' +
+      '<button class="btn primary wide" type="submit">Enregistrer</button>' +
+      (id ? '<div class="grid2"><button type="button" class="btn sm" data-act="move-r" data-id="' + id + '" data-d="-1">Monter dans la liste</button><button type="button" class="btn sm" data-act="move-r" data-id="' + id + '" data-d="1">Descendre</button></div>' : '') + '</form>';
+  }
+  function shRubrique(id) {
+    var e = ex(), nr = ui.newRub || {}, r = id ? C.rub(S, id) : { nom: nr.nom || '', type: nr.type || 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, liste: nr.type === 'affecte' ? 'pd' : 'etat' };
+    var h = '<div class="panel-h"><h2>' + (id ? E(r.nom) : 'Nouvelle rubrique') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>';
+    if (!id) return h + rubForm(id, r, e);
+    var lib = r.periode === 'duree' ? 'de la campagne' : E(e.libelle);
+    h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
+    h += contributeurs(r);
+    h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
+    var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
+    if (r.ouverte !== false) {
+      h += '<div class="card"><h3>Clôture</h3><p class="muted">Quand la collecte est terminée et la liste définitive envoyée, clôturez la rubrique : elle disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.</p>' +
+        (sold ? '<p class="note">Le solde de ce fonds est encore de ' + X(sold) + '. Enregistrez d\'abord la remise de l\'enveloppe : une dépense imputée à cette rubrique.</p>' : '') +
+        '<button type="button" class="btn sm" data-act="clot-r" data-id="' + id + '">' + (ui.confirm === 'clot:' + id ? 'Confirmer la clôture' : 'Clôturer la rubrique') + '</button></div>';
+    } else h += '<div class="card"><p class="muted">Rubrique clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '.</p><button type="button" class="btn sm" data-act="rouv-r" data-id="' + id + '">Rouvrir la rubrique</button></div>';
+    if (!nOps) h += '<button type="button" class="btn sm danger" data-act="del-r" data-id="' + id + '">' + (ui.confirm === 'delr:' + id ? 'Confirmer la suppression' : 'Supprimer cette rubrique, qui n\'a aucune opération') + '</button>';
+    h += '<details class="more"><summary>Modifier la rubrique</summary>' + rubForm(id, r, e) + '</details>';
+    return h;
+  }
+
+  /* ---------- États ---------- */
+  function vEtats() {
+    var ss = C.seancesSorted(S).slice().reverse(), se = ss.filter(function (s) { return s.id === ui.etat.seance; })[0];
+    var h = '<div class="card"><h2>Rapport du trésorier</h2>';
+    if (!se) h += '<p class="empty">Créez d\'abord la mensuelle depuis l\'onglet Caisse.</p>';
+    else {
+      h += pickField('r-se', 'seance', se.id) +
+        '<div class="form"><label>Recommandation<textarea id="r-rec" placeholder="Constat qui fonde la recommandation">' + E(se.recommandation || '') + '</textarea></label>' +
+        '<label>Motion<textarea id="r-mo" placeholder="Je formule la motion que…">' + E(se.motion || '') + '</textarea></label></div>' +
+        '<p class="muted">Tout le reste du rapport est rempli à partir des saisies, dans le canevas habituel.</p>' + docBar('rapport', se.id);
+    }
+    h += '</div>';
+    h += '<div class="card"><h2>Contributions d\'une rubrique</h2><p class="muted">' + (natureOf(ui.etat.rub) === 'etat' ? 'État à date : chaque contributeur avec ce qu\'il a versé depuis le début de l\'exercice.' : 'Chaque contributeur avec son montant. Liste provisoire pendant la collecte, liste définitive à la clôture.') + '</p>' +
+      pickBtn('etatRub') + listeCtrls(ui.etat.rub) +
+      segCtl('e-ordre', ui.etat.ordre, [['alpha', 'Ordre alphabétique'], ['montant', 'Par montant']]) + docBar('etat', 'sel') + waBtn('sel') + '</div>';
+    h += '<div class="card"><h2>Relevé d\'un adhérent</h2><p class="muted">Tout ce qu\'il a versé sur l\'exercice, rubrique par rubrique.</p>' + pickField('e-mem', 'mem', ui.etat.membre) + docBar('releve', 'sel') + '</div>';
+    h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, reste dû à la paroisse, mouvements et signatures.</p>' +
+      '<label>Trésorier entrant (facultatif)<input id="p-ent" value="' + E(ui.etat.entrant || '') + '" autocomplete="off" placeholder="Nom du successeur"></label>' + docBar('passation', '') + '</div>';
+    h += '<div class="card"><h2>Situation de la caisse</h2><p class="muted">Solde, fonds affectés et mouvements de l\'exercice à ce jour, pour le président ou le bureau.</p>' + docBar('situation', '') + '</div>';
+    return h;
+  }
+
+  /* ---------- Réglages ---------- */
+  function vReglages() {
+    var e = ex(), c = S.config;
+    var h = '<div class="sec-h"><h2>Réglages</h2><button class="btn sm ghost" data-act="tab" data-tab="point">Retour</button></div>';
+    h += '<form class="card form" data-form="Ex"><h3>Exercice en cours</h3><label>Libellé<input id="x-lib" value="' + E(e.libelle) + '"></label><div class="grid2"><label>Début<input type="date" id="x-deb" value="' + e.debut + '"></label><label>Fin<input type="date" id="x-fin" value="' + e.fin + '"></label></div>' +
+      '<button class="btn primary wide" type="submit">Enregistrer l\'exercice</button><button type="button" class="btn sm" data-act="new-ex">' + (ui.confirm === 'newex' ? 'Confirmer l\'ouverture de l\'exercice suivant' : 'Ouvrir l\'exercice suivant') + '</button></form>';
+    h += '<form class="card form" data-form="Pass"><h3>Solde de départ</h3><p class="muted">Le montant remis en caisse à la passation, et sa date. Les opérations antérieures ne sont pas comptées.</p><div class="grid2"><label>Espèces (XAF)<input id="p-e" inputmode="numeric" value="' + (c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + '"></label><label>Orange Money (XAF)<input id="p-om" inputmode="numeric" value="' + (c.soldeInitialOM || 0) + '"></label></div><label>Date<input type="date" id="p-date" value="' + c.dateInitial + '"></label>' +
+      '<p class="muted">La part qui revient à un fonds affecté se saisit sur la rubrique concernée (solde reporté).</p><button class="btn primary wide" type="submit">Enregistrer</button></form>';
+    var bu = C.bureauPour(S, e);
+    if (bu) {
+      var annee = bu.debut.slice(0, 4) + '-' + (Number(bu.debut.slice(0, 4)) + 1);
+      h += '<div class="card form"><h3>Bureau ' + annee + '</h3><p class="muted">Il sert aux choix « Argent détenu par » et au visa du Président sur l\'état de passation.</p>' +
+        bu.membres.map(function (x, i) { return pickField('bu-' + i, 'mem', x.membreId, null, ' data-bu="' + i + '"', E(x.fonction)); }).join('') +
+        (e.debut > bu.debut ? '<button type="button" class="btn sm" data-act="new-bureau">Saisir le bureau de l\'exercice ' + E(e.libelle.replace(' (exemple)', '')) + '</button>' : '') + '</div>';
+    }
+    h += '<form class="card form" data-form="Doc"><h3>Textes des documents</h3><label>Trésorier signataire<input id="c-tr" value="' + E(c.tresorier) + '"></label>' +
+      '<label>En-tête (une ligne par niveau, * en début de ligne pour le gras)<textarea id="c-ent" rows="7">' + E(c.entete) + '</textarea></label>' +
+      '<label>Verset<textarea id="c-ver" rows="3">' + E(c.verset) + '</textarea></label><label>Référence du verset<input id="c-ref" value="' + E(c.versetRef) + '"></label>' +
+      segCtl('c-logo', c.logo || 'deux', [['deux', 'Deux logos'], ['un', 'Un centré'], ['aucun', 'Sans logo']], 'Logo de l\'Église sur les documents') +
+      '<label>Remerciements<textarea id="c-rem" rows="3">' + E(c.remerciements) + '</textarea></label><button class="btn primary wide" type="submit">Enregistrer les textes</button></form>';
+    h += '<div class="card"><h3>Sauvegarde</h3><p class="muted">Après chaque mensuelle, faites une sauvegarde et rangez-la dans Google Drive. Elle permet de tout retrouver si le téléphone est perdu ou changé.</p>' +
+      '<button class="btn" data-act="backup">Faire une sauvegarde</button>' + (c.lastBackup ? '<p class="muted">Dernière sauvegarde : ' + C.frDate(c.lastBackup) + '</p>' : '') +
+      '<label class="muted" for="restore">Restaurer une sauvegarde</label><input type="file" id="restore" accept=".txt,.json,text/plain,application/json">';
+    if (ui.restore) {
+      var rd = ui.restore;
+      h += '<p class="muted">Sauvegarde lue : ' + rd.membres.length + ' adhérents, ' + rd.operations.length + ' opérations. Elle remplacera toutes les données de ce téléphone.</p>';
+      if (rd.demo) h += '<p class="note">Cette sauvegarde contient les opérations d\'exemple de la version d\'essai. Vous pouvez tout reprendre, ou ne garder que les adhérents, les rubriques et le bureau pour démarrer des comptes propres, sans aucune opération.</p>' +
+        '<button class="btn primary" data-act="restore-ok" data-v="propre">Garder adhérents, rubriques et bureau</button><button class="btn danger" data-act="restore-ok" data-v="tout">Tout reprendre</button>';
+      else h += '<button class="btn danger" data-act="restore-ok" data-v="tout">Remplacer par cette sauvegarde</button>';
+    }
+    h += '</div>';
+    h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + '. Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
+    return h;
+  }
+
+  /* ---------- Feuilles (op, séance) ---------- */
+  function shRemise(det, id) {
+    var o = id ? S.operations.filter(function (x) { return x.id === id; })[0] : null;
+    det = o ? o.det : det;
+    var dispo = (C.aRecevoir(S, '9999-12-31').filter(function (x) { return C.norm(x.det) === C.norm(det); })[0] || {}).montant || 0;
+    return '<div class="panel-h"><h2>Remise des fonds</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="Rm" data-id="' + (id || '') + '" data-det="' + E(det || '') + '"><p class="muted">' + E(det || '') + ' vous remet l\'argent qu\'il détient' + (o ? '' : ' : ' + X(dispo)) + '.</p>' +
+      '<div class="grid2"><label>Date<input type="date" id="rm-date" value="' + (o ? o.date : C.today()) + '"></label><label>Montant reçu (XAF)<input id="rm-mt" inputmode="numeric" value="' + (o ? o.montant : dispo) + '"></label></div>' +
+      segCtl('rm-vers', o && o.vers === 'OM' ? 'OM' : 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
+      '<button class="btn primary wide" type="submit">Enregistrer la remise</button>' +
+      (id ? '<button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer la remise') + '</button>' : '') + '</form>';
+  }
+  function shTr(id) {
+    var o = id ? S.operations.filter(function (x) { return x.id === id; })[0] : { date: C.today(), de: 'OM', vers: 'E', montant: '' };
+    return '<div class="panel-h"><h2>' + (id ? 'Mouvement interne' : 'Retrait ou dépôt') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="Tr" data-id="' + (id || '') + '">' + segCtl('t-type', o.de === 'E' ? 'E' : 'OM', [['OM', 'Retrait vers les espèces'], ['E', 'Dépôt sur Orange Money']], 'Mouvement') +
+      '<div class="grid2"><label>Date<input type="date" id="t-date" value="' + o.date + '"></label><label>Montant (XAF)<input id="t-mt" inputmode="numeric" value="' + (o.montant || '') + '" placeholder="0"></label></div>' +
+      (id ? '' : '<label>Frais Orange Money (facultatif)<input id="t-fr" inputmode="numeric" placeholder="0"></label><p class="muted">Le mouvement ne change pas le solde total. Les frais sont enregistrés comme dépense de fonctionnement, payée sur Orange Money.</p>') +
+      '<button class="btn primary wide" type="submit">Enregistrer</button>' +
+      (id ? '<button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer le mouvement') + '</button>' : '') + '</form>';
+  }
+  function shOp(id) {
+    var o = S.operations.filter(function (x) { return x.id === id; })[0]; if (!o) return '';
+    if (o.sens === 'T') return o.de === 'AR' ? shRemise(null, id) : shTr(id);
+    if (o.lot) {
+      var nd = S.operations.filter(function (x) { return x.lotId === o.id; }).length;
+      return '<div class="panel-h"><h2>Montant global</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+        '<form class="form card" data-form="LotEd" data-id="' + id + '"><p class="muted">' + nd + ' contribution' + (nd > 1 ? 's' : '') + ' déjà détaillée' + (nd > 1 ? 's' : '') + ', reste ' + X(o.montant) + ' à détailler.</p>' +
+        '<div class="grid2"><label>Date<input type="date" id="le-date" value="' + o.date + '"></label><label>Montant reçu (XAF)<input id="le-mt" inputmode="numeric" value="' + o.montantTotal + '"></label></div>' +
+        '<label>Objet<input id="le-lib" value="' + E(o.libelle || '') + '"></label>' + segCtl('le-mode', o.mode === 'OM' ? 'OM' : 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
+        '<button class="btn primary wide" type="submit">Enregistrer</button>' + (o.montant ? '<button type="button" class="btn" data-act="lot-go" data-id="' + id + '">Détailler</button>' : '') +
+        '<button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer le montant global') + '</button>' +
+        (nd ? '<p class="muted">Supprimer ce montant garde les contributions déjà détaillées.</p>' : '') + '</form>';
+    }
+    var cs = C.seanceCouvrant(S, o.date);
+    return '<div class="panel-h"><h2>' + (o.sens === 'R' ? 'Encaissement' : 'Dépense') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      (cs ? '<p class="note">Cette opération figure dans le rapport de la ' + C.ordinal(cs.numero) + ' mensuelle du ' + C.frDate(cs.date) + '. La modifier ou la supprimer changera les chiffres de ce rapport.</p>' : '') +
+      '<form class="form card" data-form="Op" data-id="' + id + '"><label>Date<input type="date" id="o-date" value="' + o.date + '"></label>' + segCtl('o-sens', o.sens, [['R', 'Encaissement'], ['D', 'Dépense']], 'Sens') +
+      pickField('o-rub', 'impAll', o.rubriqueId || '', null, '', 'Rubrique ou imputation') +
+      pickField('o-mem', 'memNone', o.membreId || '', null, '', 'Adhérent') +
+      '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>Montant (XAF)<input id="o-mt" inputmode="numeric" value="' + o.montant + '"></label>' +
+      segCtl('o-pay', o.mode === 'OM' || o.mode === 'AR' ? o.mode : 'E', [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']], 'Où est l\'argent') +
+      '<label id="o-det-wrap"' + (o.mode === 'AR' ? '' : ' hidden') + '>Argent détenu par<input id="o-det" value="' + E(o.det || '') + '" autocomplete="off"></label>' +
+      '<button class="btn primary wide" type="submit">Enregistrer</button><button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer l\'opération') + '</button></form>';
+  }
+  function shSeance(id) {
+    var s = id ? S.seances.filter(function (x) { return x.id === id; })[0] : { date: C.today(), numero: C.nextNumero(S, C.today()) };
+    return '<div class="panel-h"><h2>' + (id ? C.ordinal(s.numero) + ' mensuelle' : 'Nouvelle mensuelle') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="Se" data-id="' + (id || '') + '"><div class="grid2"><label>Date<input type="date" id="s-date" value="' + s.date + '" required></label><label>Numéro<input id="s-num" inputmode="numeric" value="' + s.numero + '"></label></div>' +
+      '<p class="muted">Le rapport couvre toutes les opérations depuis la mensuelle précédente jusqu\'à cette date incluse.</p><button class="btn primary wide" type="submit">Enregistrer</button>' +
+      (id ? '<button type="button" class="btn danger" data-act="del-se" data-id="' + id + '">' + (ui.confirm === 'se:' + id ? 'Confirmer la suppression' : 'Supprimer la mensuelle') + '</button><p class="muted">Les opérations ne sont pas supprimées.</p>' : '') + '</form>';
+  }
+
+  /* ---------- Rendu ---------- */
+  var VIEWS = { point: vPoint, saisie: vSaisie, membres: vMembres, rubriques: vRubriques, etats: vEtats, reglages: vReglages };
+  function render() {
+    defaults();
+    $('#view').innerHTML = VIEWS[ui.tab]();
+    document.querySelectorAll('nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === ui.tab); });
+    $('#ex-chip').textContent = ex().libelle.replace(' (exemple)', '');
+    if (mic.on) { if ($('#mic-btn')) micUi(); else micStop(); }
+    renderSheet();
+  }
+  function renderSheet() {
+    var sh = $('#sh');
+    if (!ui.sheet) { sh.hidden = true; return; }
+    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : shSeance(s.id);
+    $('#sh-in').innerHTML = html; sh.classList.toggle('top', s.type === 'file'); sh.hidden = false;
+  }
+  function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
+  function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; ui.sheet = null; ui.confirm = null; renderSheet(); }
+  function commit(msg) { save(); render(); if (msg) toast(msg); }
+
+  /* ---------- Dictée intégrée (reconnaissance vocale du navigateur, en français) ---------- */
+  var mic = { rec: null, on: false, vide: 0 };
+  function micDispo() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function micUi(msg) {
+    var mb = $('#mic-btn'), st = $('#mic-st');
+    if (mb) { mb.classList.toggle('on', mic.on); mb.querySelector('span').textContent = mic.on ? 'Arrêter la dictée' : 'Dicter'; }
+    if (st) { st.textContent = msg || (mic.on ? 'Je vous écoute. Dites le nom, la rubrique, puis le montant.' : ''); st.hidden = !st.textContent; }
+  }
+  function micStop(msg) {
+    var r = mic.rec; mic.on = false; mic.rec = null;
+    if (r) { r.onend = null; r.onresult = null; r.onerror = null; try { r.stop(); } catch (e) { } }
+    micUi(msg);
+  }
+  function micStart() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+    var r = new SR(); r.lang = 'fr-FR'; r.continuous = false; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = function (ev) {
+      var txt = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) txt += ev.results[i][0].transcript + ' ';
+      txt = txt.replace(/\s+/g, ' ').trim(); if (!txt) return;
+      mic.vide = 0;
+      var ta = $('#l-txt'); if (!ta) { micStop(); return; }
+      ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + txt;
+      ta.dispatchEvent(new Event('input', { bubbles: true })); ta.scrollTop = ta.scrollHeight;
+    };
+    r.onerror = function (ev) {
+      var c = ev.error;
+      if (c === 'no-speech' || c === 'aborted') return;
+      micStop(c === 'not-allowed' || c === 'service-not-allowed' ? 'Micro refusé. Autorisez le micro pour cette application dans les réglages du téléphone.'
+        : c === 'network' ? 'La dictée a besoin d\'internet. Utilisez le micro du clavier, ou tapez le texte.'
+        : 'La dictée s\'est arrêtée. Touchez « Dicter » pour reprendre.');
+    };
+    r.onend = function () {
+      if (!mic.on || mic.rec !== r) return;
+      if (++mic.vide > 2) { micStop('Dictée arrêtée après un silence. Touchez « Dicter » pour reprendre.'); return; }
+      try { r.start(); } catch (e) { micStop(); }
+    };
+    mic.rec = r; mic.on = true; mic.vide = 0;
+    try { r.start(); } catch (e) { micStop('La dictée n\'a pas pu démarrer.'); return; }
+    micUi();
+  }
+
+  /* ---------- Application installée : mises à jour et stockage protégé ---------- */
+  var app = { reg: null, persist: null, majAsked: false };
+  function appEtatTxt() {
+    return app.persist === true ? 'Stockage protégé contre l\'effacement automatique.'
+      : app.persist === false ? 'Stockage non protégé : installez l\'application sur l\'écran d\'accueil et faites vos sauvegardes.' : '';
+  }
+  function majBar() { $('#maj').hidden = false; }
+  function appInit() {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(function (ok) { app.persist = !!ok; var el = $('#app-etat'); if (el) el.textContent = appEtatTxt(); }, function () { });
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      app.reg = reg;
+      function watch(w) { if (w) w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) majBar(); }); }
+      if (reg.waiting && navigator.serviceWorker.controller) majBar();
+      watch(reg.installing); reg.addEventListener('updatefound', function () { watch(reg.installing); });
+    }, function () { });
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (app.majAsked) { app.majAsked = false; location.reload(); } });
+  }
+
+  /* ---------- Documents ---------- */
+  var LIBS = {
+pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
+    docx: ['vendor/docx.umd.js']
+  };
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      if (document.querySelector('script[src="' + src + '"]')) return res();
+      var s = document.createElement('script'); s.src = src; s.onload = function () { res(); }; s.onerror = function () { s.remove(); rej(new Error('load')); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadLibs(k) { return LIBS[k].reduce(function (p, src) { return p.then(function () { return loadScript(src); }); }, Promise.resolve()); }
+  /* Fichier prêt : le trésorier choisit de le partager (WhatsApp, Google Drive) ou de l'enregistrer sur le téléphone. */
+  var pret = null;
+  function typeOf(name) { return /\.pdf$/i.test(name) ? 'application/pdf' : /\.docx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : /\.txt$/i.test(name) ? 'text/plain' : 'application/octet-stream'; }
+  function fileOf(f) { try { return new File([f.blob], f.name, { type: typeOf(f.name) }); } catch (e) { return null; } }
+  function canShare(f) { var x = fileOf(f); try { return !!(x && navigator.share && navigator.canShare && navigator.canShare({ files: [x] })); } catch (e) { return false; } }
+  function saveFile(name, data, onDone) {
+    name = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim();   // nom sans accent : accepté partout (WhatsApp, Drive, Fichiers)
+    pret = { name: name, blob: new Blob([data], { type: typeOf(name) }), onDone: onDone || null };
+    openSheet('file', null);
+  }
+  function fileDone(msg) { if (pret && pret.onDone) pret.onDone(); toast(msg); }
+  function shFile() {
+    if (!pret) return '';
+    var sh = canShare(pret);
+    return '<div class="panel-h"><h2>Fichier prêt</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<p class="quote">' + E(pret.name) + '</p>' +
+      (sh ? '<button class="btn primary wide" data-act="file-share">Partager (WhatsApp, Google Drive…)</button>' : '') +
+      '<button class="btn wide' + (sh ? '' : ' primary') + '" data-act="file-save">Enregistrer sur le téléphone</button>' +
+      (sh ? '' : '<p class="muted">Le fichier ira dans les téléchargements du téléphone. Vous pourrez ensuite l\'envoyer depuis l\'application Fichiers.</p>');
+  }
+  function buildDoc(kind, id) {
+    if (kind === 'rapport') return C.rapportMensuel(S, id);
+    if (kind === 'etat') { var rid = id === 'sel' ? ui.etat.rub : id; return C.etatRubrique(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) }); }
+    if (kind === 'releve') return C.releveMembre(S, id === 'sel' ? ui.etat.membre : id);
+    if (kind === 'passation') return C.passation(S, { entrant: ui.etat.entrant || '' });
+    return C.situation(S);
+  }
+  function syncRapportText() {
+    var rec = $('#r-rec'), mo = $('#r-mo'); if (!rec) return;
+    var se = S.seances.filter(function (s) { return s.id === ui.etat.seance; })[0]; if (!se) return;
+    se.recommandation = rec.value; se.motion = mo.value; save();
+  }
+  function doDoc(kind, id, fmt) {
+    if (kind === 'rapport') syncRapportText();
+    var d = buildDoc(kind, id);
+    if (fmt === 'view') {
+      $('#pv-t').textContent = d.title; $('#pv-doc').innerHTML = C.toHtml(d);
+      $('#pv-bar').innerHTML = '<button class="btn sm" data-act="doc" data-kind="' + kind + '" data-id="' + id + '" data-fmt="pdf">PDF</button><button class="btn sm" data-act="doc" data-kind="' + kind + '" data-id="' + id + '" data-fmt="docx">Word</button>';
+      $('#pv-bar').style.gridTemplateColumns = '1fr 1fr';
+      $('#pv').hidden = false; $('.pv-body').scrollTop = 0; return;
+    }
+    $('#busy').hidden = false;
+    var p = fmt === 'pdf'
+      ? loadLibs('pdf').then(function () { return C.toPdf(d).output('blob'); })
+      : loadLibs('docx').then(function () { return window.docx.Packer.toBlob(C.toDocx(d)); });
+    p.then(function (blob) { $('#busy').hidden = true; saveFile(d.file + (fmt === 'pdf' ? '.pdf' : '.docx'), blob); },
+      function () { $('#busy').hidden = true; toast('Impossible de préparer le document. Ouvrez une fois l\'application avec internet, puis réessayez.'); });
+  }
+
+  /* ---------- Actions ---------- */
+  function createMembre(nom, date) {
+    var m = { id: C.uid(), nom: nom.replace(/\s+/g, ' ').trim(), tel: '', inscrits: [C.exerciceAt(S, date || C.today()).id] };
+    S.membres.push(m); return m;
+  }
+  function markInscription(o) {
+    var r = C.rub(S, o.rubriqueId), m = o.membreId && C.membre(S, o.membreId);
+    if (!r || !m || o.sens !== 'R' || C.norm(r.nom).indexOf('INSCRIPTION') < 0) return;
+    var exId = C.exerciceAt(S, o.date).id; m.inscrits = m.inscrits || [];
+    if (m.inscrits.indexOf(exId) < 0) m.inscrits.push(exId);
+  }
+  function checkDate(d) {
+    if (d < S.config.dateInitial) { toast('Date antérieure au solde de départ (' + C.frDate(S.config.dateInitial) + ') : impossible.'); return false; }
+    return true;
+  }
+
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-act]'); if (!b) return;
+    var a = b.dataset.act, id = b.dataset.id;
+    if (a === 'tab') { ui.tab = b.dataset.tab; ui.confirm = null; closeSheet(); render(); window.scrollTo(0, 0); return; }
+    if (a === 'mode') { ui.mode = b.dataset.k; render(); return; }
+    if (a === 'close-sheet') { closeSheet(); return; }
+    if (a === 'close-pv') { $('#pv').hidden = true; return; }
+    if (a === 'pick-m') { ui.membreSel = id; ui.sansNom = false; ui.mq = ''; render(); var f = $('#f-mt'); if (f) f.focus(); return; }
+    if (a === 'det-pick') { ui['det_' + b.dataset.f] = b.dataset.v; render(); return; }
+    if (a === 'name-pick') {
+      var nf = document.getElementById(b.dataset.for); if (!nf) return;
+      nf.value = b.dataset.v;
+      if (nf.id.indexOf('det-pay') === 0) ui['det_' + nf.id.slice(4)] = nf.value;
+      var nsg = document.getElementById('sg-' + nf.id); if (nsg) nsg.innerHTML = nameSugg(nf.id, nf.value);
+      return;
+    }
+    if (a === 'set-pay') { ui[b.dataset.f] = b.dataset.v; render(); return; }
+    if (a === 'new-tr') { openSheet('tr', null); return; }
+    if (a === 'new-bureau') {
+      var b0 = C.bureauPour(S, ex()); S.bureaux.push({ debut: ex().debut, membres: b0.membres.map(function (x) { return { fonction: x.fonction, membreId: x.membreId }; }) });
+      commit('Bureau de l\'exercice ' + ex().libelle + ' créé à partir du précédent. Modifiez les fonctions qui changent.'); return;
+    }
+    if (a === 'lot-go') { var lg2 = S.operations.filter(function (o) { return o.id === id; })[0]; ui.lotId = id; ui.tab = 'saisie'; ui.mode = 'R'; ui.rMode = 'un'; ui.date = lg2.date; ui.impDate = lg2.date; render(); window.scrollTo(0, 0); return; }
+    if (a === 'lot-end') { ui.lotId = null; render(); return; }
+    if (a === 'clot-r') {
+      if (ui.confirm !== 'clot:' + id) { ui.confirm = 'clot:' + id; renderSheet(); return; }
+      var rc = C.rub(S, id); rc.ouverte = false; rc.dateCloture = C.today(); ui.confirm = null; commit('Rubrique clôturée : ' + rc.nom); return;
+    }
+    if (a === 'rouv-r') { var ro2 = C.rub(S, id); ro2.ouverte = true; delete ro2.dateCloture; commit('Rubrique rouverte : ' + ro2.nom); return; }
+    if (a === 'del-r') {
+      if (ui.confirm !== 'delr:' + id) { ui.confirm = 'delr:' + id; renderSheet(); return; }
+      S.rubriques = S.rubriques.filter(function (x) { return x.id !== id; }); closeSheet(); commit('Rubrique supprimée'); return;
+    }
+    if (a === 'remise') { openSheet('rm', b.dataset.v); return; }
+    if (a === 'new-q') { openSheet('q', null); return; }
+    if (a === 'edit-q') { openSheet('q', id); return; }
+    if (a === 'del-q') {
+      if (ui.confirm !== 'q:' + id) { ui.confirm = 'q:' + id; renderSheet(); return; }
+      S.trimestres = (S.trimestres || []).filter(function (t) { return t.id !== id; }); closeSheet(); commit('Trimestre supprimé'); return;
+    }
+    if (a === 'pay-q') {
+      var ap = C.assessParoisse(S, ex(), C.today()), due = ap.rows.filter(function (x) { return x.reste > 0; })[0];
+      ui.tab = 'saisie'; ui.mode = 'D'; ui.rubD = ap.rub.id; ui.dLib = ''; ui.dMt = due ? String(due.reste) : ''; ui.date = C.today();
+      render(); window.scrollTo(0, 0); if (due) toast('Montant proposé : reste du ' + C.trimLabel(due.t.num)); return;
+    }
+    if (a === 'pick-motif') { var mv = ui.motifList[Number(b.dataset.i)] || ''; ui.dLib = mv; var li = $('#d-lib'); if (li) li.value = mv; $('#d-sugg').innerHTML = motifSugg(mv); var dm = $('#d-mt'); if (dm) dm.focus(); return; }
+    if (a === 'sans-nom') { ui.sansNom = true; ui.membreSel = null; ui.mq = ''; render(); return; }
+    if (a === 'clear-m') { ui.membreSel = null; ui.sansNom = false; render(); var q = $('#m-q'); if (q) q.focus(); return; }
+    if (a === 'create-m') { var m = createMembre(ui.mq, ui.date); ui.membreSel = m.id; ui.mq = ''; save(); render(); toast('Adhérent créé : ' + m.nom); return; }
+    if (a === 'copy-prompt') {
+      var done = function () { toast('Consigne copiée'); };
+      try { navigator.clipboard.writeText(PROMPT).then(done, function () { selectPrompt(); }); } catch (e) { selectPrompt(); }
+      return;
+    }
+    if (a === 'imp-ok') {
+      if (!payOk('payL')) return;
+      var totImp = ui.imp.reduce(function (s0, r) { return s0 + ((r.montant > 0 && (r.glob || (r.membreId && r.membreId !== 'ignorer'))) ? r.montant : 0); }, 0);
+      if (!lotCheck(totImp)) return;
+      var n = 0;
+      ui.imp.forEach(function (r) {
+        if (!(r.montant > 0) || (!r.glob && (!r.membreId || r.membreId === 'ignorer'))) return;
+        var mid = r.glob ? null : r.membreId === 'nouveau' ? createMembre(r.nom, ui.impDate).id : r.membreId;
+        var o = lotApply(withPay({ id: C.uid(), date: ui.impDate, sens: 'R', rubriqueId: r.rubriqueId || ui.impRub || ui.rubR, membreId: mid, montant: r.montant, libelle: '' }, 'payL'));
+        S.operations.push(o); markInscription(o); n++;
+      });
+      var lb = ui.lotId ? lotAfter() : '';
+      ui.imp = null; ui.impTxt = ''; resetPay('payL'); commit(n + ' contribution' + (n > 1 ? 's' : '') + ' enregistrée' + (n > 1 ? 's' : '') + '.' + lb); return;
+    }
+    if (a === 'edit-op') { openSheet('op', id); return; }
+    if (a === 'del-op') {
+      if (ui.confirm !== 'op:' + id) { ui.confirm = 'op:' + id; renderSheet(); return; }
+      S.operations = S.operations.filter(function (o) { return o.id !== id; });
+      S.operations.forEach(function (o) { if (o.lotId === id) delete o.lotId; });
+      if (ui.lotId === id) ui.lotId = null;
+      closeSheet(); commit('Opération supprimée'); return;
+    }
+    if (a === 'new-seance') { openSheet('se', null); return; }
+    if (a === 'edit-seance') { openSheet('se', id); return; }
+    if (a === 'del-se') {
+      if (ui.confirm !== 'se:' + id) { ui.confirm = 'se:' + id; renderSheet(); return; }
+      S.seances = S.seances.filter(function (s) { return s.id !== id; }); closeSheet(); commit('Mensuelle supprimée'); return;
+    }
+    if (a === 'go-rapport') { ui.etat.seance = id; ui.tab = 'etats'; render(); window.scrollTo(0, 0); return; }
+    if (a === 'open-m') { openSheet('m', id); return; }
+    if (a === 'open-r') { ui.etat.nature = null; ui.etat.portee = null; ui.newRub = null; if (!id) ui.pkReturn = null; openSheet('r', id); return; }
+    if (a === 'pk-new-rub') { var pc2 = ui.pk; closePk(); ui.newRub = null; ui.pkReturn = pc2 && pc2.t ? pc2.t : null; openSheet('r', null); return; }
+    if (a === 'rub-titre') { ui.newRub = { nom: b.dataset.v, type: 'affecte' }; ui.pkReturn = 'impRub'; openSheet('r', null); return; }
+    if (a === 'move-r') {
+      var rs = C.rubsOrdered(S), i = rs.findIndex(function (r) { return r.id === id; }), j = i + Number(b.dataset.d);
+      if (j < 0 || j >= rs.length) return;
+      var t = rs[i]; rs[i] = rs[j]; rs[j] = t; rs.forEach(function (r, k) { r.ordre = k; }); save(); render(); toast('Ordre modifié'); return;
+    }
+    if (a === 'fusion') {
+      var sel = $('#m-fus'), tgt = sel ? sel.value : '';
+      if (!tgt) { toast('Choisissez l\'adhérent à conserver.'); return; }
+      if (ui.confirm !== 'fus:' + id || ui.fusTarget !== tgt) { ui.confirm = 'fus:' + id; ui.fusTarget = tgt; renderSheet(); return; }
+      var src = C.membre(S, id), dst = C.membre(S, tgt);
+      S.operations.forEach(function (o) { if (o.membreId === id) o.membreId = tgt; });
+      (src.inscrits || []).forEach(function (x) { dst.inscrits = dst.inscrits || []; if (dst.inscrits.indexOf(x) < 0) dst.inscrits.push(x); });
+      S.membres = S.membres.filter(function (m) { return m.id !== id; });
+      ui.sheet = { type: 'm', id: tgt }; ui.confirm = null; commit('Fiches fusionnées dans ' + dst.nom); return;
+    }
+    if (a === 'del-m') {
+      if (ui.confirm !== 'delm:' + id) { ui.confirm = 'delm:' + id; renderSheet(); return; }
+      S.membres = S.membres.filter(function (m) { return m.id !== id; }); closeSheet(); commit('Fiche supprimée'); return;
+    }
+    if (a === 'doc' || a === 'wa') {
+      if (b.closest('#view') || b.closest('#sh')) {
+        var em = $('#e-mem'), ep = $('#e-portee'), eo = $('#e-ordre'), en = $('#e-nat');
+        if (em) ui.etat.membre = em.value; if (ep) ui.etat.portee = ep.value; if (eo) ui.etat.ordre = eo.value; if (en) ui.etat.nature = en.value;
+      }
+      if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
+      var rid = id === 'sel' ? ui.etat.rub : id;
+      var txt = C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var shown = function () {
+        $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
+        $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
+        var rg = document.createRange(); rg.selectNodeContents($('#wa-txt')); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+        toast('Texte sélectionné : copiez-le, puis collez-le dans le groupe.');
+      };
+      try { navigator.clipboard.writeText(txt).then(function () { toast('Texte copié : collez-le dans le groupe WhatsApp.'); }, shown); } catch (e) { shown(); }
+      return;
+    }
+    if (a === 'ins-mode') { ui.insMode = !ui.insMode; render(); return; }
+    if (a === 'ins-set') {
+      var mi = C.membre(S, id), exi = ex().id; if (!mi) return;
+      mi.inscrits = (mi.inscrits || []).filter(function (x) { return x !== exi; }); if (b.dataset.v === '1') mi.inscrits.push(exi);
+      save(); var sy = window.scrollY; render(); window.scrollTo(0, sy); return;
+    }
+    if (a === 'rmode') { if (b.dataset.v === 'un' && Object.keys(ui.fe).some(function (k) { return amountIn(ui.fe[k]); })) { toast('Enregistrez d\'abord les montants de la feuille.'); return; } ui.rMode = b.dataset.v; render(); return; }
+    if (a === 'fe-fill') { var r0 = C.rub(S, ui.rubR); ui.fe[id] = String(r0.montantDefaut); var fi = document.querySelector('[data-fe="' + id + '"]'); if (fi) fi.value = ui.fe[id]; $('#fe-tot').innerHTML = feTotal(); return; }
+    if (a === 'fe-ok') {
+      var fd = ($('#f-date') || {}).value || ui.date, fn = 0, ft2 = 0;
+      if (!checkDate(fd) || !payOk('payR')) return;
+      if (!lotCheck(Object.keys(ui.fe).reduce(function (s0, k) { return s0 + amountIn(ui.fe[k]); }, 0))) return;
+      Object.keys(ui.fe).forEach(function (mid) {
+        var mt = amountIn(ui.fe[mid]); if (!mt || !C.membre(S, mid)) return;
+        var o = lotApply(withPay({ id: C.uid(), date: fd, sens: 'R', rubriqueId: ui.rubR, membreId: mid, montant: mt, libelle: '' }, 'payR'));
+        S.operations.push(o); markInscription(o); fn++; ft2 += mt;
+      });
+      if (!fn) { toast('Aucun montant saisi.'); return; }
+      var lf = ui.lotId ? lotAfter() : '';
+      ui.fe = {}; ui.date = fd; resetPay('payR'); commit(fn + ' montant' + (fn > 1 ? 's' : '') + ' enregistré' + (fn > 1 ? 's' : '') + ' · ' + C.xaf(ft2) + '.' + lf); window.scrollTo(0, 0); return;
+    }
+    if (a === 'ct-save') {
+      var ce = $('#ct-e'), vE = ce && ce.value.trim() ? amountIn(ce.value) : null;
+      if (vE === null) { toast('Tapez d\'abord les espèces comptées.'); return; }
+      var att = C.soldeMode(S, 'E', C.today());
+      S.controles.push({ date: C.today(), especes: vE, attendu: att, ecart: vE - att });
+      commit(vE === att ? 'Contrôle enregistré : caisse conforme' : vE < att ? 'Contrôle enregistré : il manque ' + C.xaf(att - vE) : 'Contrôle enregistré : excédent de ' + C.xaf(vE - att)); return;
+    }
+    if (a === 'seg') {
+      var hid = document.getElementById(b.dataset.for); if (!hid) return;
+      hid.value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      hid.dispatchEvent(new Event('change', { bubbles: true })); return;
+    }
+    if (a === 'pk-open-t') {
+      if (b.dataset.t === 'rubR' && ui.mode === 'R' && ui.rMode === 'feuille' && Object.keys(ui.fe).some(function (k) { return amountIn(ui.fe[k]); })) { toast('Enregistrez d\'abord les montants saisis pour cette rubrique.'); return; }
+      syncRapportText(); openPk({ t: b.dataset.t, kind: PK_KIND[b.dataset.t] }); return; }
+    if (a === 'fpick') { openPk({ field: b.dataset.for, kind: b.dataset.kind, extra: { exclude: b.dataset.ex || '', nouveau: b.dataset.nv || '', sugg: (b.dataset.sg || '').split(',').filter(Boolean) } }); return; }
+    if (a === 'imp-pick') { var ip = ui.imp[Number(b.dataset.i)]; ip.membreId = b.dataset.id; ip.douteux = false; render(); return; }
+    if (a === 'close-pk') { closePk(); return; }
+    if (a === 'pk-set') {
+      var pc = ui.pk, val = b.dataset.v; closePk(); if (!pc) return;
+      if (pc.field) {
+        var inp = document.getElementById(pc.field); if (!inp) return;
+        inp.value = val; var lb = document.getElementById(pc.field + '-lab'); if (lb) lb.textContent = pkLabel(pc.kind, val, pc.extra);
+        inp.dispatchEvent(new Event('change', { bubbles: true })); return;
+      }
+      var tg = pc.t;
+      if (tg === 'rubR') { var fm = $('#f-mt'); if (fm) ui.amt = fm.value === String((C.rub(S, ui.rubR) || {}).montantDefaut || '') && !ui.amtTyped ? '' : fm.value; ui.rubR = val; }
+      else if (tg === 'rubD') ui.rubD = val;
+      else if (tg === 'impRub') { ui.impRub = val; ui.impDone = false; }
+      else { ui.etat.rub = val; ui.etat.nature = null; ui.etat.portee = null; }
+      render(); return;
+    }
+    if (a === 'new-ex') {
+      if (ui.confirm !== 'newex') { ui.confirm = 'newex'; render(); return; }
+      var cur = ex(), p = cur.fin.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + 1);
+      var nx = C.makeExercice(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+      S.exercices.push(nx); S.exerciceId = nx.id; ui.confirm = null; commit('Exercice ' + nx.libelle + ' ouvert'); return;
+    }
+    if (a === 'backup') { saveFile('Sauvegarde LB ACH ' + C.today() + '.txt', JSON.stringify(S), function () { S.config.lastBackup = C.today(); save(); render(); }); return; }
+    if (a === 'restore-ok') {
+      var rs = ui.restore, propre = b.dataset.v === 'propre'; if (!rs) return;
+      if (propre) C.repartir(rs);
+      delete rs.demo; delete rs.demoV; rs.operations.forEach(function (o) { delete o.demo; });
+      S = C.migrate(rs); C.majLots(S);
+      ui.restore = null; ui.sheet = null; ui.lotId = null; ui.rubR = null; ui.rubD = ''; ui.membreSel = null; ui.imp = null; ui.fe = {}; ui.date = C.today(); ui.impDate = C.today();
+      ui.etat = { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null };
+      commit(propre ? 'Adhérents, rubriques et bureau repris. Renseignez le solde de départ.' : 'Sauvegarde restaurée.'); return;
+    }
+    if (a === 'maj') {
+      if (!app.reg) { toast('Les mises à jour ne sont pas disponibles dans cette vue.'); return; }
+      app.reg.update().then(function () {
+        if (app.reg.waiting) { majBar(); toast('Nouvelle version disponible.'); }
+        else if (app.reg.installing) toast('Nouvelle version trouvée, téléchargement en cours.');
+        else toast('L\'application est à jour.');
+      }, function () { toast('Vérification impossible sans connexion.'); });
+      return;
+    }
+    if (a === 'maj-ok') {
+      var mreg = app.reg, mw = mreg && (mreg.waiting || mreg.installing);
+      if (!mw) { location.reload(); return; }
+      app.majAsked = true; b.disabled = true; b.textContent = 'Mise à jour…';
+      var mgo = function () { if (mreg.waiting) mreg.waiting.postMessage('skipWaiting'); };
+      if (mreg.waiting) mgo();
+      else mw.addEventListener('statechange', function () { if (mw.state === 'installed') mgo(); else if (mw.state === 'redundant') location.reload(); });
+      return;
+    }
+    if (a === 'mic') { if (mic.on) micStop(); else micStart(); return; }
+    if (a === 'file-save') {
+      if (!pret) return;
+      var fu = URL.createObjectURL(pret.blob), fl = document.createElement('a'); fl.href = fu; fl.download = pret.name; document.body.appendChild(fl); fl.click(); fl.remove();
+      setTimeout(function () { URL.revokeObjectURL(fu); }, 60000);
+      fileDone('Fichier enregistré dans les téléchargements du téléphone.'); return;
+    }
+    if (a === 'file-share') {
+      var ff = pret && fileOf(pret); if (!ff) return;
+      navigator.share({ files: [ff], title: pret.name.replace(/\.[a-z]+$/i, '') }).then(function () { fileDone('Fichier partagé.'); },
+        function (err) { if (err && err.name === 'AbortError') return; toast('Le partage n\'a pas abouti. Utilisez « Enregistrer sur le téléphone ».'); });
+      return;
+    }
+  });
+  function selectPrompt() { var el = $('#prompt-txt'); if (!el) return; var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); toast('Texte sélectionné : copiez-le.'); }
+
+  document.addEventListener('input', function (ev) {
+    var t = ev.target;
+    if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }
+    else if (t.id === 'f-mt') { ui.amt = t.value; ui.amtTyped = true; }
+    else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
+    else if (t.id === 'd-mt') ui.dMt = t.value;
+    else if (t.id && t.id.indexOf('det-pay') === 0) { ui['det_' + t.id.slice(4)] = t.value; var sgp = $('#sg-' + t.id); if (sgp) sgp.innerHTML = nameSugg(t.id, t.value); }
+    else if (t.id === 'lot-det') { var sgl = $('#sg-lot-det'); if (sgl) sgl.innerHTML = nameSugg('lot-det', t.value); }
+    else if (t.dataset && t.dataset.fe) { ui.fe[t.dataset.fe] = t.value; var ft = $('#fe-tot'); if (ft) ft.innerHTML = feTotal(); }
+    else if (t.id === 'ct-e') ctCheck();
+    else if (t.id === 'pk-q') { var nq = C.norm(t.value); document.querySelectorAll('#pk .pk-i').forEach(function (x) { x.hidden = !!nq && C.norm(x.textContent).indexOf(nq) < 0; }); }
+    else if (t.id === 'om-solde') {
+      var tel = amountIn(t.value), part = C.soldeMode(S, 'OM', C.today()), out = $('#om-part');
+      if (!t.value.trim()) out.textContent = '';
+      else if (tel >= part) out.innerHTML = 'Votre part personnelle : <strong>' + X(tel - part) + '</strong>';
+      else out.innerHTML = 'Il manque <strong>' + X(part - tel) + '</strong> sur le compte par rapport à la part de la chapelle.';
+    }
+    else if (t.id === 'p-ent') ui.etat.entrant = t.value;
+    else if (t.id === 'q') { ui.q = t.value; $('#mlist').innerHTML = membresRows(); }
+    else if (t.id === 'l-txt') { ui.impTxt = t.value; ui.impDone = false; var lg = $('#l-go'); if (lg) { lg.className = 'btn wide' + (t.value.trim() ? ' primary' : ''); lg.textContent = 'Analyser'; } }
+    else if (t.dataset && t.dataset.imp === 'mt') { ui.imp[Number(t.dataset.i)].montant = amountIn(t.value); }
+  });
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (t.id === 'f-date') { ui.date = t.value || C.today(); render(); }
+    else if (t.id === 'f-rub') { var fm = $('#f-mt'); if (fm) ui.amt = fm.value === (String((C.rub(S, ui.rubR) || {}).montantDefaut || '')) && !ui.amtTyped ? '' : fm.value; ui.rubR = t.value; render(); }
+    else if (t.id === 'f-date') { var fm2 = $('#f-mt'); if (fm2 && ui.amtTyped) ui.amt = fm2.value; }
+    else if (t.id === 'd-date') { ui.date = t.value || C.today(); render(); }
+    else if (t.id === 'd-rub') ui.rubD = t.value;
+    else if (t.id === 'l-date') ui.impDate = t.value || C.today();
+    else if (t.id === 'l-rub') ui.impRub = t.value;
+    else if (t.id === 'mfilter') { ui.mfilter = t.value; $('#mlist').innerHTML = membresRows(); }
+    else if (t.id === 'r-se') { syncRapportText(); ui.etat.seance = t.value; render(); }
+    else if (t.id === 'e-rub') ui.etat.rub = t.value;
+    else if (t.id === 'e-mem') ui.etat.membre = t.value;
+    else if (t.id === 'e-portee') ui.etat.portee = t.value;
+    else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
+    else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }
+    else if (t.id === 'o-pay') { var ow = $('#o-det-wrap'); if (ow) ow.hidden = t.value !== 'AR'; }
+    else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
+    else if (t.id === 'e-taux') { var rt = C.rub(S, t.dataset.rub); if (rt) { rt.taux = amountIn(t.value); save(); toast(rt.taux ? 'Montant attendu par membre : ' + C.xaf(rt.taux) : 'Montant attendu retiré'); } }
+    else if (t.id === 'e-delai') { var rd = C.rub(S, t.dataset.rub); if (rd) { rd.delai = t.value; save(); toast(t.value ? 'Délai enregistré : ' + C.frDate(t.value) : 'Délai retiré'); } }
+    else if (t.id === 'c-ordre') { ui.etat.ordre = t.value; renderSheet(); }
+    else if (t.id === 'r-rec' || t.id === 'r-mo') syncRapportText();
+    else if (t.dataset && t.dataset.imp === 'm') { ui.imp[Number(t.dataset.i)].membreId = t.value; ui.imp[Number(t.dataset.i)].douteux = false; render(); }
+    else if (t.dataset && t.dataset.imp === 'r') { var ir = ui.imp[Number(t.dataset.i)], rr2 = C.rub(S, t.value); ir.rubriqueId = t.value; ir.rubDefaut = false; ir.glob = !!(rr2 && rr2.collecte === 'globale'); render(); }
+    else if (t.id === 'fe-filtre') { ui.feFiltre = t.value; render(); }
+    else if (t.dataset && t.dataset.imp === 'mt') { render(); }
+    else if (t.id === 'restore' && t.files && t.files[0]) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        try { var d = JSON.parse(fr.result), why = C.lisible(d); if (why) { ui.restore = null; render(); toast(why); return; } ui.restore = d; render(); }
+        catch (e) { toast('Ce fichier n\'est pas une sauvegarde de la trésorerie.'); }
+      };
+      fr.readAsText(t.files[0]);
+    }
+  });
+  document.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = ev.target, k = f.dataset.form, id = f.dataset.id;
+    function v(s) { var el = f.querySelector(s); return el ? el.value : ''; }
+    if (k === 'R') {
+      var date = v('#f-date') || C.today(), rid = ui.rubR, mt = amountIn(v('#f-mt'));
+      if (!checkDate(date)) return;
+      var glob = (C.rub(S, rid) || {}).collecte === 'globale';
+      if (!ui.membreSel && !glob) { toast('Choisissez l\'adhérent dans la liste.'); return; }
+      if (!mt) { toast('Indiquez le montant.'); return; }
+      if (!payOk('payR') || !lotCheck(mt)) return;
+      var o = lotApply(withPay({ id: C.uid(), date: date, sens: 'R', rubriqueId: rid, membreId: glob ? null : ui.membreSel, montant: mt, libelle: '' }, 'payR'));
+      S.operations.push(o); markInscription(o);
+      var m = o.membreId ? C.membre(S, o.membreId) : null;
+      ui.date = date; ui.rubR = rid; ui.membreSel = null; ui.sansNom = false; ui.mq = ''; ui.amt = ''; ui.amtTyped = false; resetPay('payR');
+      var la = o.lotId ? lotAfter() : '';
+      commit('Enregistré : ' + (m ? m.nom : 'collecte globale') + ', ' + C.xaf(mt) + (o.lotId ? '.' + la : o.mode === 'OM' ? ' par Orange Money' : o.mode === 'AR' ? ', détenu par ' + o.det : '')); var q = $('#m-q'); if (q) q.focus(); return;
+    }
+    if (k === 'D') {
+      var dd = v('#d-date') || C.today(), dm = amountIn(v('#d-mt')), dl = v('#d-lib').replace(/\s+/g, ' ').trim();
+      if (!checkDate(dd)) return;
+      if (!dl && !ui.rubD) { toast('Indiquez le motif de la dépense.'); return; }
+      if (!dm) { toast('Indiquez le montant.'); return; }
+      if (!payOk('payD')) return;
+      S.operations.push(withPay({ id: C.uid(), date: dd, sens: 'D', rubriqueId: ui.rubD || null, membreId: null, montant: dm, libelle: dl }, 'payD'));
+      var dlab = dl || (C.rub(S, ui.rubD) || {}).libDepense || (C.rub(S, ui.rubD) || {}).nom || 'dépense';
+      ui.date = dd; ui.rubD = ''; ui.dLib = ''; ui.dMt = ''; resetPay('payD'); commit('Dépense enregistrée : ' + dlab + ', ' + C.xaf(dm)); return;
+    }
+    if (k === 'L') {
+      if (mic.on) micStop();
+      ui.impDate = v('#l-date') || C.today(); ui.impRub = ui.impRub || ui.rubR; ui.impTxt = v('#l-txt');
+      if (!checkDate(ui.impDate)) return;
+      var rows = C.parseSaisie(S, ui.impTxt, ui.impRub || ui.rubR);
+      if (!rows.length) { toast('Aucun montant reconnu. Dictez le nom, la rubrique, puis le montant.'); return; }
+      ui.imp = rows; ui.impDone = true; render();
+      var ic = document.querySelector('.imp'); if (ic) setTimeout(function () { ic.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+      return;
+    }
+    if (k === 'M') {
+      var nom = v('#m-nom').replace(/\s+/g, ' ').trim(); if (!nom) return;
+      var e = ex(), mm = id ? C.membre(S, id) : createMembre(nom);
+      mm.nom = nom; mm.tel = v('#m-tel').trim(); mm.inscrits = (mm.inscrits || []).filter(function (x) { return x !== e.id; });
+      if (v('#m-ins') === 'oui') mm.inscrits.push(e.id);
+      ui.sheet = { type: 'm', id: mm.id }; commit(id ? 'Fiche enregistrée' : 'Adhérent créé'); return;
+    }
+    if (k === 'Rub') {
+      var rn = v('#r-nom').trim(); if (!rn) return;
+      var r = id ? C.rub(S, id) : null;
+      if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
+      r.nom = rn; r.type = v('#r-type'); r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
+      r.budgets = r.budgets || {}; var bu = amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];
+      if (r.ouverte === false && !r.dateCloture) r.dateCloture = C.today(); if (r.ouverte !== false) delete r.dateCloture;
+      if (!id && ui.pkReturn) {
+        var tgt = ui.pkReturn; ui.pkReturn = null;
+        if (tgt === 'rubR') ui.rubR = r.id; else if (tgt === 'rubD') ui.rubD = r.id; else if (tgt === 'etatRub') ui.etat.rub = r.id; else { ui.impRub = r.id; ui.impDone = false; }
+        closeSheet(); commit('Rubrique créée et choisie : ' + r.nom + (tgt === 'impRub' && ui.imp ? '. Touchez « Analyser » pour l\'appliquer à la liste.' : '')); return;
+      }
+      ui.sheet = { type: 'r', id: r.id }; commit('Rubrique enregistrée'); return;
+    }
+    if (k === 'Op') {
+      var op = S.operations.filter(function (x) { return x.id === id; })[0]; if (!op) return;
+      var od = v('#o-date'), om = amountIn(v('#o-mt'));
+      if (!checkDate(od)) return; if (!om) { toast('Indiquez le montant.'); return; }
+      var cov = C.seanceCouvrant(S, op.date) || C.seanceCouvrant(S, od);
+      if (cov && ui.confirm !== 'opsave:' + id) { ui.confirm = 'opsave:' + id; var sb = f.querySelector('button[type="submit"]'); if (sb) sb.textContent = 'Confirmer la modification'; toast('Le rapport de la ' + C.ordinal(cov.numero) + ' mensuelle sera modifié. Touchez à nouveau pour confirmer.'); return; }
+      if (v('#o-sens') === 'R' && !v('#o-mem') && (C.rub(S, v('#o-rub')) || {}).collecte !== 'globale') { toast('Un encaissement doit porter le nom de l\'adhérent.'); return; }
+      if (v('#o-sens') === 'R' && !v('#o-rub')) { toast('Un encaissement doit être rattaché à une rubrique.'); return; }
+      if (v('#o-sens') === 'D' && !v('#o-rub') && !v('#o-lib').trim()) { toast('Indiquez le motif de la dépense.'); return; }
+      op.date = od; op.sens = v('#o-sens'); op.rubriqueId = v('#o-rub') || null; op.membreId = v('#o-sens') === 'D' ? null : (v('#o-mem') || null); op.libelle = v('#o-lib').trim(); op.montant = om; op.mode = v('#o-pay') || 'E';
+      if (op.mode === 'AR') { if (!v('#o-det').trim()) { toast('Indiquez qui détient l\'argent.'); return; } op.det = v('#o-det').trim(); } else delete op.det;
+      markInscription(op); closeSheet(); commit('Opération modifiée'); return;
+    }
+    if (k === 'Se') {
+      var sd = v('#s-date'), sn = Number(v('#s-num')) || 1;
+      if (id) { var se = S.seances.filter(function (s) { return s.id === id; })[0]; se.date = sd; se.numero = sn; }
+      else S.seances.push({ id: C.uid(), date: sd, numero: sn, recommandation: '', motion: '' });
+      closeSheet(); commit('Mensuelle enregistrée'); return;
+    }
+    if (k === 'Ex') {
+      var x = ex(); x.libelle = v('#x-lib').trim() || x.libelle; x.debut = v('#x-deb') || x.debut; x.fin = v('#x-fin') || x.fin; commit('Exercice enregistré'); return;
+    }
+    if (k === 'LotEd') {
+      var lo2 = S.operations.filter(function (x) { return x.id === id; })[0]; if (!lo2) return;
+      var used2 = S.operations.filter(function (x) { return x.lotId === id; }).reduce(function (a2, x) { return a2 + x.montant; }, 0), nm = amountIn(v('#le-mt'));
+      if (nm < used2) { toast('Le montant ne peut pas être inférieur au détail déjà saisi : ' + C.xaf(used2) + '.'); return; }
+      lo2.date = v('#le-date') || lo2.date; lo2.montantTotal = nm; lo2.libelle = v('#le-lib').trim(); lo2.mode = v('#le-mode') === 'OM' ? 'OM' : 'E';
+      closeSheet(); commit('Montant global modifié'); return;
+    }
+    if (k === 'Lot') {
+      var ld = v('#lot-date') || C.today(), lm = amountIn(v('#lot-mt'));
+      if (!checkDate(ld)) return; if (!lm) { toast('Indiquez le montant reçu.'); return; }
+      S.operations.push({ id: C.uid(), date: ld, sens: 'R', lot: true, montantTotal: lm, montant: lm, mode: v('#lot-mode') === 'OM' ? 'OM' : 'E', libelle: v('#lot-lib').trim() || 'Montant global', det: v('#lot-det').trim(), rubriqueId: null, membreId: null });
+      ui.rMode = 'un'; commit('Montant reçu enregistré : ' + C.xaf(lm) + '. Détaillez-le depuis l\'écran Caisse.'); return;
+    }
+    if (k === 'Rm') {
+      var rmd = v('#rm-date') || C.today(), rmm = amountIn(v('#rm-mt'));
+      if (!checkDate(rmd)) return; if (!rmm) { toast('Indiquez le montant reçu.'); return; }
+      var ro = id ? S.operations.filter(function (x) { return x.id === id; })[0] : null;
+      if (!ro) { ro = { id: C.uid(), sens: 'T', de: 'AR', rubriqueId: null, membreId: null, libelle: '', det: f.dataset.det }; S.operations.push(ro); }
+      ro.date = rmd; ro.montant = rmm; ro.vers = v('#rm-vers') === 'OM' ? 'OM' : 'E';
+      closeSheet(); commit('Remise enregistrée : ' + C.xaf(rmm) + ' de ' + ro.det); return;
+    }
+    if (k === 'Q') {
+      var qn = Number(v('#q-num')) || 1, qd = v('#q-date') || C.today(), qm = amountIn(v('#q-mt')), e2 = ex();
+      if (!qm) { toast('Indiquez le montant fixé par la paroisse.'); return; }
+      S.trimestres = S.trimestres || [];
+      if (S.trimestres.some(function (t) { return t.exId === e2.id && t.num === qn && t.id !== id; })) { toast('Ce trimestre est déjà saisi. Touchez-le pour le modifier.'); return; }
+      var tq = id ? S.trimestres.filter(function (t) { return t.id === id; })[0] : null;
+      if (!tq) { tq = { id: C.uid(), exId: e2.id }; S.trimestres.push(tq); }
+      tq.num = qn; tq.date = qd; tq.montant = qm;
+      closeSheet(); commit('Montant du ' + C.trimLabel(qn) + ' enregistré'); return;
+    }
+    if (k === 'Tr') {
+      var td = v('#t-date') || C.today(), tm = amountIn(v('#t-mt')), de = v('#t-type') || 'OM', fr = amountIn(v('#t-fr'));
+      if (!checkDate(td)) return; if (!tm) { toast('Indiquez le montant.'); return; }
+      var tr = id ? S.operations.filter(function (x) { return x.id === id; })[0] : null;
+      if (!tr) { tr = { id: C.uid(), sens: 'T', rubriqueId: null, membreId: null, libelle: '' }; S.operations.push(tr); }
+      tr.date = td; tr.montant = tm; tr.de = de; tr.vers = de === 'OM' ? 'E' : 'OM';
+      if (!id && fr) S.operations.push({ id: C.uid(), date: td, sens: 'D', rubriqueId: null, membreId: null, montant: fr, libelle: 'Frais Orange Money', mode: 'OM' });
+      closeSheet(); commit(de === 'OM' ? 'Retrait enregistré' : 'Dépôt enregistré'); return;
+    }
+    if (k === 'Pass') { var pe = amountIn(v('#p-e')), po = amountIn(v('#p-om')); S.config.soldeInitialE = pe; S.config.soldeInitialOM = po; S.config.soldeInitial = pe + po; S.config.dateInitial = v('#p-date') || S.config.dateInitial; commit('Solde de départ enregistré'); return; }
+    if (k === 'Doc') {
+      var c = S.config; c.tresorier = v('#c-tr').trim(); c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
+      commit('Textes enregistrés'); return;
+    }
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target; if (ev.key !== 'Enter' || !t.classList || !t.classList.contains('fe-mt')) return;
+    ev.preventDefault(); var all = [].slice.call(document.querySelectorAll('.fe-mt')), i = all.indexOf(t);
+    if (all[i + 1]) all[i + 1].focus(); else t.blur();
+  });
+  var kbT;
+  function isField(el) { return el && ((el.tagName === 'INPUT' && ['date', 'file', 'checkbox', 'radio'].indexOf(el.type) < 0) || el.tagName === 'TEXTAREA'); }
+  document.addEventListener('focusin', function (ev) {
+    if (!isField(ev.target)) return;
+    clearTimeout(kbT); document.body.classList.add('kb');
+    var el = ev.target; setTimeout(function () { if (document.activeElement === el) el.scrollIntoView({ block: 'center' }); }, 350);
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(kbT); kbT = setTimeout(function () { if (!isField(document.activeElement)) document.body.classList.remove('kb'); }, 150);
+  });
+
+  render();
+  appInit();
+})();
+</script>

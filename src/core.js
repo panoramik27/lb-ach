@@ -1,0 +1,964 @@
+/* ===== Moteur : données, calculs, documents (rapport, états), rendus ===== */
+var Core = (function () {
+  'use strict';
+  var NB = ' ';
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function isoOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function today() { return isoOf(new Date()); }
+  function addYear(iso) { var p = iso.split('-').map(Number); var d = new Date(p[0] + 1, p[1] - 1, p[2]); d.setDate(d.getDate() - 1); return isoOf(d); }
+  function frDate(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function moisLabel(ym) { var p = ym.split('-').map(Number); var m = MOIS[p[1] - 1]; return m.charAt(0).toUpperCase() + m.slice(1) + ' ' + p[0]; }
+  function longDate(iso) { if (!iso) return ''; var p = iso.split('-').map(Number); return (p[2] === 1 ? '1er' : p[2]) + ' ' + MOIS[p[1] - 1] + ' ' + p[0]; }
+  function grp(n, sep) { var v = Math.round(n || 0); var s = Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep); return (v < 0 ? '-' : '') + s; }
+  function num(n) { return grp(n, NB); }
+  function xaf(n) { return 'XAF' + NB + num(n); }
+  function ordinal(n) { return n === 1 ? '1ère' : n + 'ème'; }
+  function pct(r, b, dec) { if (!b) return '-'; var v = r / b * 100; return dec ? v.toFixed(2).replace('.', ',') : String(Math.round(v)); }
+  function norm(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); }
+  function byName(a, b) { return norm(a.nom) < norm(b.nom) ? -1 : norm(a.nom) > norm(b.nom) ? 1 : 0; }
+
+  /* ---------- Configuration et données d'exemple ---------- */
+  var ENTETE = [
+    '*EGLISE PRESBYTERIENNE CAMEROUNAISE',
+    "Département de l'Education Chrétienne",
+    '*ASSOCIATION CHRETIENNE DES HOMMES',
+    'Synodal BASSA Cameroun',
+    'Presbytérien ESEKA',
+    'PAROISSE ANTIOCHE DOUALA',
+    '*Chapelle LUTHER BONAMOUSSADI'
+  ].join('\n');
+  var LOGO = 'data:image/jpeg;base64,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';
+  var VERSET = "Alors il dit à ses disciples : La moisson est grande, mais il y a peu d'ouvriers. Priez donc le maître de la moisson d'envoyer des ouvriers dans sa moisson.";
+
+  function defaultConfig() {
+    return {
+      tresorier: '',
+      chapelle: 'Chapelle Luther Bonamoussadi',
+      entete: ENTETE,
+      verset: VERSET,
+      versetRef: 'Matthieu 9 : 37-38',
+      logo: 'deux',
+      remerciements: 'Nous remercions le Seigneur de nous avoir permis de réaliser ces travaux. À lui soit rendue la gloire maintenant et éternellement.',
+      soldeInitial: 0,
+      dateInitial: today()
+    };
+  }
+
+  // Rubriques proposées au premier démarrage : [nom, type, détail nominatif dans le rapport]
+  var RUBRIQUES = [
+    ['Inscription', 'chapelle', false], ['Assessment', 'chapelle', false], ['Projet rentable', 'chapelle', false],
+    ['Amendes', 'chapelle', false], ['Offrandes', 'chapelle', false],
+    ['Visite léproserie', 'chapelle', false], ['Visite prison', 'chapelle', false], ['Rentrée scolaire', 'chapelle', false],
+    ['Noël en partage', 'chapelle', false], ['Retraite spirituelle', 'chapelle', false],
+    ['Soutien presbytérien congrès ACH', 'chapelle', false], ['Divers', 'chapelle', false],
+    ['Opération construction', 'affecte', true]
+  ];
+
+  var LISTE_ETAT = ['INSCRIPTION', 'ASSESSMENT', 'PROJET RENTABLE', 'AMENDES', 'OFFRANDES'];
+  function debutEccl(iso) { var y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)); return (m >= 11 ? y : y - 1) + '-11-01'; }
+  function makeExercice(debut, libelle) {
+    var y = Number(debut.slice(0, 4));
+    return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
+  }
+
+  var DEPV = 10;
+  var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
+  /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
+  function emptyState() {
+    var ex = makeExercice(debutEccl(today()));
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [] };
+    st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
+    RUBRIQUES.forEach(function (r, i) {
+      st.rubriques.push({ id: 'r' + i, nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 1000 : 0,
+        libDepense: r[0] === 'Assessment' ? 'Assessment de la paroisse' : '', liste: LISTE_ETAT.indexOf(norm(r[0])) >= 0 ? 'etat' : 'pd',
+        collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice' });
+    });
+    st.bureaux.push({ debut: ex.debut, membres: FONCTIONS.map(function (f) { return { fonction: f, membreId: '' }; }) });
+    return st;
+  }
+
+  function bureauPour(st, ex) {
+    var bs = (st.bureaux || []).slice().sort(function (a, b) { return a.debut < b.debut ? -1 : 1; }), r = null;
+    bs.forEach(function (b) { if (b.debut <= ex.debut) r = b; });
+    return r || bs[0] || null;
+  }
+  function fonctionDe(st, ex, membreId) {
+    var b = bureauPour(st, ex); if (!b || !membreId) return '';
+    var f = b.membres.filter(function (x) { return x.membreId === membreId; })[0]; return f ? f.fonction : '';
+  }
+  /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
+  function repartir(st) {
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = [];
+    st.membres = st.membres.filter(function (m) { return !m.demo; });
+    st.membres.forEach(function (m) { m.inscrits = []; });
+    st.config.lastBackup = '';
+    var ex = makeExercice(debutEccl(today()));
+    st.exercices = [ex]; st.exerciceId = ex.id;
+    (st.bureaux || []).forEach(function (b) { if (b.debut > ex.debut) b.debut = ex.debut; });
+    st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; });
+    st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.dateInitial = today();
+    delete st.demo; delete st.demoV;
+    return st;
+  }
+
+  /* ---------- Calculs ---------- */
+  function rub(st, id) { return st.rubriques.filter(function (r) { return r.id === id; })[0]; }
+  function membre(st, id) { return st.membres.filter(function (m) { return m.id === id; })[0]; }
+  function exCourant(st) { return st.exercices.filter(function (e) { return e.id === st.exerciceId; })[0] || st.exercices[0]; }
+  function exerciceAt(st, date) {
+    var f = st.exercices.filter(function (e) { return e.debut <= date && date <= e.fin; });
+    return f[0] || exCourant(st);
+  }
+  function rubsOrdered(st) { return st.rubriques.slice().sort(function (a, b) { return a.ordre - b.ordre; }); }
+  function sgn(o) { return o.sens === 'R' ? o.montant : o.sens === 'D' ? -o.montant : 0; }
+  function initMode(st, mode) {
+    var c = st.config;
+    if (c.soldeInitialE === undefined) return mode === 'OM' ? 0 : (c.soldeInitial || 0);
+    return mode === 'OM' ? (c.soldeInitialOM || 0) : (c.soldeInitialE || 0);
+  }
+  function majLots(st) {
+    var used = {};
+    st.operations.forEach(function (o) { if (o.lotId && o.sens === 'R') used[o.lotId] = (used[o.lotId] || 0) + o.montant; });
+    st.operations.forEach(function (o) {
+      if (o.lot) o.montant = Math.max(0, o.montantTotal - (used[o.id] || 0));
+      else if (o.lotId) { var l = st.operations.filter(function (x) { return x.id === o.lotId; })[0]; if (!l) delete o.lotId; else o.mode = l.mode; }
+    });
+    return st;
+  }
+  function lotsOuverts(st) { return st.operations.filter(function (o) { return o.lot && o.montant > 0; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
+  function aRecevoir(st, dateIncl) {
+    var m = {};
+    st.operations.forEach(function (o) {
+      if (!valid(st, o) || o.date > dateIncl) return;
+      var v = 0, d = (o.det || '').trim();
+      if (o.sens === 'T') { if (o.de === 'AR') v = -o.montant; else if (o.vers === 'AR') v = o.montant; }
+      else if (o.mode === 'AR') v = sgn(o);
+      if (!v) return;
+      var k = norm(d) || '?'; m[k] = m[k] || { det: d || 'Non précisé', montant: 0 }; m[k].montant += v;
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.montant !== 0; }).sort(function (a, b) { return b.montant - a.montant; });
+  }
+  function soldeMode(st, mode, dateIncl) {
+    var s = initMode(st, mode);
+    st.operations.forEach(function (o) {
+      if (!valid(st, o) || o.date > dateIncl) return;
+      if (o.sens === 'T') { if (o.vers === mode) s += o.montant; if (o.de === mode) s -= o.montant; }
+      else if ((o.mode || 'E') === mode) s += sgn(o);
+    });
+    return s;
+  }
+  function valid(st, o) { return o.date >= st.config.dateInitial; }
+
+  function soldeCaisse(st, dateIncl) {
+    var s = st.config.soldeInitial || 0;
+    st.operations.forEach(function (o) { if (valid(st, o) && o.date <= dateIncl) s += sgn(o); });
+    return s;
+  }
+  function soldeRubrique(st, r, dateIncl, from) {
+    var s = (!from && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
+    st.operations.forEach(function (o) { if (o.rubriqueId === r.id && valid(st, o) && o.date <= dateIncl && (!from || o.date >= from)) s += sgn(o); });
+    return s;
+  }
+  function fondsAffectes(st, dateIncl) {
+    return rubsOrdered(st).filter(function (r) { return r.type === 'affecte'; })
+      .map(function (r) { return { rub: r, solde: soldeRubrique(st, r, dateIncl) }; })
+      .filter(function (x) { return x.solde !== 0; });
+  }
+  function totaux(st, r, from, to) {
+    var t = { R: 0, D: 0 };
+    st.operations.forEach(function (o) { if (o.rubriqueId === r.id && valid(st, o) && o.date >= from && o.date <= to) t[o.sens] += o.montant; });
+    return t;
+  }
+  function seancesSorted(st) { return st.seances.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.numero - b.numero; }); }
+  function seancePrev(st, se) {
+    var prev = null;
+    seancesSorted(st).forEach(function (s) { if (s.id !== se.id && s.date < se.date) prev = s; });
+    return prev;
+  }
+  function nextNumero(st, date) {
+    var ex = exerciceAt(st, date || today());
+    var n = st.seances.filter(function (s) { return s.date >= ex.debut && s.date <= ex.fin; }).length;
+    return n + 1;
+  }
+  function opsPeriode(st, from, to, fromExclusive) {
+    return st.operations.filter(function (o) {
+      return valid(st, o) && o.date <= to && (fromExclusive ? o.date > from : o.date >= from);
+    });
+  }
+  function analyseBudget(st, ex, dateIncl) {
+    var rows = [], tb = 0, tr = 0, td = 0;
+    rubsOrdered(st).forEach(function (r) {
+      var b = (r.budgets || {})[ex.id] || 0; if (!b) return;
+      var t = totaux(st, r, ex.debut, dateIncl);
+      rows.push({ nom: r.nom, nomD: r.libDepense || r.nom, budget: b, R: t.R, D: t.D }); tb += b; tr += t.R; td += t.D;
+    });
+    return { rows: rows, budget: tb, R: tr, D: td };
+  }
+
+  function depLabel(st, o) {
+    var r = o.rubriqueId ? rub(st, o.rubriqueId) : null, m = (o.libelle || '').trim();
+    return r ? (r.libDepense || r.nom) : (m || 'Fonctionnement');
+  }
+  function totalFonctionnement(st, from, to) {
+    var t = 0; st.operations.forEach(function (o) { if (o.sens === 'D' && !o.rubriqueId && valid(st, o) && o.date >= from && o.date <= to) t += o.montant; }); return t;
+  }
+  function motifs(st) {
+    var c = {}, lab = {};
+    st.operations.forEach(function (o) { if (o.sens !== 'D') return; var l = (o.libelle || '').trim(); if (!l) return; var k = norm(l); c[k] = (c[k] || 0) + 1; lab[k] = lab[k] || l; });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).map(function (k) { return lab[k]; });
+  }
+  /* Les sauvegardes acceptées sont au format courant (voir lisible) ; on complète seulement les champs absents. */
+  function migrate(st) {
+    st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
+    st.depV = Math.max(st.depV || 0, DEPV);
+    return st;
+  }
+  /* Contrôle d'un fichier de sauvegarde : renvoie '' s'il est utilisable, sinon le motif du refus. */
+  function lisible(d) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.membres) || !Array.isArray(d.rubriques) || !Array.isArray(d.operations) || !d.config || !Array.isArray(d.exercices) || !d.exercices.length) return 'Ce fichier n\'est pas une sauvegarde de la trésorerie.';
+    if ((d.depV || 0) < DEPV) return 'Cette sauvegarde vient d\'une version plus ancienne. Rouvrez l\'ancienne application, rechargez la page, puis refaites la sauvegarde.';
+    return '';
+  }
+
+  function rubAssessment(st) { return st.rubriques.filter(function (r) { return norm(r.nom) === 'ASSESSMENT'; })[0]; }
+  function trimLabel(n) { return n === 1 ? '1er trimestre' : n + 'e trimestre'; }
+  function assessParoisse(st, ex, date) {
+    var r = rubAssessment(st); if (!r) return null;
+    var ts = (st.trimestres || []).filter(function (t) { return t.exId === ex.id; }).sort(function (a, b) { return a.num - b.num; });
+    var verse = 0, nx = st.exercices.filter(function (e) { return e.debut > ex.debut; }).sort(function (a, b) { return a.debut < b.debut ? -1 : 1; })[0];
+    st.operations.forEach(function (o) { if (o.sens === 'D' && o.rubriqueId === r.id && valid(st, o) && o.date >= ex.debut && (!nx || o.date < nx.debut) && o.date <= date) verse += o.montant; });
+    var rest = verse, fixe = 0;
+    var rows = ts.map(function (t) {
+      fixe += t.montant; var al = Math.min(t.montant, rest); rest -= al; var re = t.montant - al;
+      return { t: t, alloue: al, reste: re, statut: re === 0 ? 'solde' : (t.date < date ? 'retard' : 'du') };
+    });
+    return { rub: r, rows: rows, fixe: fixe, verse: verse, reste: Math.max(0, fixe - verse), avance: Math.max(0, verse - fixe) };
+  }
+
+  /* ---------- Briques de documents ---------- */
+  function T(text, o) { var r = { text: text }; if (o) { for (var k in o) r[k] = o[k]; } return r; }
+  function P(runs, align, extra) { var b = { t: 'p', runs: runs, align: align || 'left' }; if (extra) for (var k in extra) b[k] = extra[k]; return b; }
+  function gap(h) { return { t: 'gap', h: h || 3 }; }
+  function entete(st) {
+    var out = [], lm = st.config.logo || 'deux';
+    if (lm !== 'aucun') out.push({ t: 'logos', mode: lm, src: LOGO });
+    (st.config.entete || '').split('\n').forEach(function (l) {
+      l = l.trim(); if (!l) return;
+      var bold = l.charAt(0) === '*'; if (bold) l = l.slice(1).trim();
+      out.push(P([T(l, { b: bold })], 'center', { tight: true }));
+    });
+    out.push(gap(4));
+    return out;
+  }
+  function signature(st, motionFinale) {
+    var out = [gap(3), P([T('A signé le Membre '), T(st.config.tresorier, { b: true }), T(',')]), P([T('Trésorier de la ' + st.config.chapelle)])];
+    if (motionFinale) out.push(gap(2), P([T('Je formule la motion que ce rapport soit adopté tel que lu.')]), P([T('Motion !', { b: true })]));
+    return out;
+  }
+  function sigEtat(st) {
+    return [gap(5), P([T('Le Trésorier de la ' + st.config.chapelle)], 'right'), P([T(st.config.tresorier, { b: true })], 'right')];
+  }
+
+  /* ---------- Rapport du trésorier (mensuelle) ---------- */
+  function rapportMensuel(st, seId) {
+    var se = st.seances.filter(function (s) { return s.id === seId; })[0];
+    var prev = seancePrev(st, se);
+    var ouverture = prev ? soldeCaisse(st, prev.date) : (st.config.soldeInitial || 0);
+    var ops = prev ? opsPeriode(st, prev.date, se.date, true) : opsPeriode(st, st.config.dateInitial, se.date, false);
+    var rubs = rubsOrdered(st), ch = st.config.chapelle;
+    var recettes = [], depenses = [], autres = [], totR = 0, totD = 0;
+
+    rubs.forEach(function (r) {
+      var lr = ops.filter(function (o) { return o.rubriqueId === r.id && o.sens === 'R'; });
+      var sr = lr.reduce(function (a, o) { return a + o.montant; }, 0);
+      totR += sr;
+      if (sr) {
+        var sub = [];
+        if (r.detail) {
+          var parM = {}, anon = 0, order = [];
+          lr.forEach(function (o) { if (o.membreId) { if (!(o.membreId in parM)) { parM[o.membreId] = 0; order.push(o.membreId); } parM[o.membreId] += o.montant; } else anon += o.montant; });
+          order.forEach(function (id) { var m = membre(st, id); sub.push({ level: 1, runs: [T((m ? m.nom : 'Adhérent supprimé') + ' : '), T(xaf(parM[id]))] }); });
+          if (anon) sub.push({ level: 1, runs: [T('Collecte globale : '), T(xaf(anon))] });
+        }
+        var item = { r: r, total: sr, sub: sub };
+        (r.type === 'affecte' ? autres : recettes).push(item);
+      }
+    });
+    var depMap = {};
+    ops.filter(function (o) { return o.sens === 'D'; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (o) {
+      totD += o.montant;
+      var dl = depLabel(st, o), key = o.rubriqueId ? o.rubriqueId : 'F|' + norm(o.libelle);
+      if (!(key in depMap)) { depMap[key] = { lab: dl, total: 0 }; depenses.push(depMap[key]); }
+      depMap[key].total += o.montant;
+    });
+
+    var blocks = entete(st);
+    blocks.push(P([T(ordinal(se.numero) + ' CONFERENCE MENSUELLE de la ' + ch, { b: true, u: true })], 'center'));
+    blocks.push(P([T('Rapport du trésorier de la ' + ch, { b: true, u: true })], 'center'));
+    blocks.push(gap(4));
+    blocks.push(P([T('Nous commençons et terminons nos travaux par la prière.')], 'justify'));
+    blocks.push(P([T('« ' + st.config.verset + ' » ', { b: true }), T(st.config.versetRef + '.', { b: true })], 'justify'));
+    blocks.push(P([T('Le présent rapport s\'articule autour de 06 principaux points à savoir : Recettes, Dépenses, Solde en caisse, Analyse du budget, Recommandation et remerciements.')], 'justify'));
+    blocks.push(P([T('Nous débutons la mensuelle avec un solde de '), T(xaf(ouverture), { b: true }), T('.')]));
+
+    // I. Recettes
+    blocks.push({ t: 'h', num: 'I.', text: 'Recettes' });
+    var items = [];
+    recettes.forEach(function (it) {
+      items.push({ level: 0, runs: [T(it.r.nom + ' : '), T(xaf(it.total), { b: true })] });
+      it.sub.forEach(function (s) { items.push(s); });
+    });
+    if (autres.length === 1) {
+      var a = autres[0];
+      items.push({ level: 0, runs: [T('Autres recettes : ' + a.r.nom + ' '), T(xaf(a.total), { b: true })] });
+      a.sub.forEach(function (s) { items.push(s); });
+    } else if (autres.length > 1) {
+      items.push({ level: 0, runs: [T('Autres recettes :')] });
+      autres.forEach(function (a) {
+        items.push({ level: 1, runs: [T(a.r.nom + ' : '), T(xaf(a.total), { b: true })] });
+        a.sub.forEach(function (s) { items.push({ level: 2, runs: s.runs }); });
+      });
+    }
+    var nonDet = ops.filter(function (o) { return o.lot && o.montant > 0; }).reduce(function (a, o) { return a + o.montant; }, 0);
+    if (nonDet) { totR += nonDet; items.push({ level: 0, runs: [T('Recettes dont le détail est en attente : '), T(xaf(nonDet), { b: true })] }); }
+    if (items.length) blocks.push({ t: 'bullets', items: items }); else blocks.push(P([T('Néant.')]));
+    blocks.push(P([T('Total recettes : ' + xaf(totR), { b: true })]));
+
+    // II. Dépenses
+    blocks.push({ t: 'h', num: 'II.', text: 'Dépenses' });
+    if (depenses.length) blocks.push({ t: 'bullets', items: depenses.map(function (d) { return { level: 0, runs: [T(d.lab + ' : '), T(xaf(d.total), { b: true })] }; }) });
+    else blocks.push(P([T('Néant.')]));
+    blocks.push(P([T('Total dépenses : ' + xaf(totD), { b: true })]));
+
+    // III. Solde
+    var solde = ouverture + totR - totD;
+    blocks.push({ t: 'h', num: 'III.', text: 'Solde en caisse', tail: [T(' (' + xaf(ouverture) + ' + ' + xaf(totR) + ' - ' + xaf(totD) + ') = '), T(xaf(solde), { b: true })] });
+    var fa = fondsAffectes(st, se.date);
+    if (fa.length) {
+      var somme = fa.reduce(function (s, x) { return s + x.solde; }, 0);
+      var det = fa.map(function (x) { return x.rub.nom + ' ' + xaf(x.solde); }).join(' + ');
+      blocks.push(P([T('Solde réel : ', { b: true, u: true }), T(xaf(solde) + ' - (' + det + ') = '), T(xaf(solde - somme), { b: true })]));
+    }
+
+    // IV. Analyse du budget
+    var ex = exerciceAt(st, se.date);
+    var ab = analyseBudget(st, ex, se.date);
+    blocks.push({ t: 'h', num: 'IV.', text: 'Analyse du budget' });
+    if (ab.rows.length) {
+      ['R', 'D'].forEach(function (k, i) {
+        blocks.push({
+          t: 'table', label: [T((i ? 'B. ' : 'A. ')), T(i ? 'Dépenses' : 'Recettes', { b: true, u: true })], caption: i ? 'Dépenses' : 'Recettes', widths: [0.38, 0.16, 0.16, 0.16, 0.14], align: ['left', 'right', 'right', 'right', 'right'],
+          head: ['Désignation', 'Budget', 'Réalisations', 'Écart', 'Pourcentage'],
+          body: ab.rows.map(function (r) { return [k === 'D' ? r.nomD : r.nom, num(r.budget), num(r[k]), num(r[k] - r.budget), pct(r[k], r.budget)]; }),
+          foot: ['Total', num(ab.budget), num(ab[k]), num(ab[k] - ab.budget), pct(ab[k], ab.budget, true)]
+        });
+      });
+      blocks.push(P([T('Le budget de la ' + ch + ' est équilibré en recettes et en dépenses à '), T(xaf(ab.budget), { b: true }),
+        T(' et présente un taux de réalisation de '), T(pct(ab.R, ab.budget, true) + ' %', { b: true }), T(' en recettes et de '),
+        T(pct(ab.D, ab.budget, true) + ' %', { b: true }), T(' en dépenses.')], 'justify'));
+    } else {
+      blocks.push(P([T('Le budget de l\'exercice ' + ex.libelle + ' n\'a pas encore été saisi.')]));
+    }
+
+    // V. Recommandation
+    blocks.push({ t: 'h', num: 'V.', text: 'Recommandation' });
+    var rec = (se.recommandation || '').trim();
+    if (rec) rec.split(/\n+/).forEach(function (l) { if (l.trim()) blocks.push(P([T(l.trim())], 'justify')); });
+    if ((se.motion || '').trim()) { blocks.push({ t: 'keep', h: 22 }); blocks.push(P([T(se.motion.trim(), { b: true })], 'justify')); blocks.push(P([T('Motion !', { b: true })])); }
+    if (!rec && !(se.motion || '').trim()) blocks.push(P([T('Néant.')]));
+
+    // VI. Remerciements
+    blocks.push({ t: 'keep', h: 62 });
+    blocks.push({ t: 'h', num: 'VI.', text: 'Remerciements' });
+    blocks.push(P([T(st.config.remerciements)], 'justify'));
+    blocks = blocks.concat(signature(st, true));
+    return { title: 'Rapport trésorier ' + ordinal(se.numero) + ' mensuelle', file: 'Rapport tresorier ' + ordinal(se.numero) + ' mensuelle ' + se.date, blocks: blocks, chiffres: { ouverture: ouverture, R: totR, D: totD, solde: solde } };
+  }
+
+  /* ---------- État d'une rubrique ---------- */
+  function caps(t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  function dataRubrique(st, rubId, opts) {
+    opts = opts || {};
+    var r = rub(st, rubId), date = opts.date || today(), ex = exCourant(st);
+    var tout = opts.portee === 'tout', from = tout ? st.config.dateInitial : ex.debut;
+    var ops = opsPeriode(st, from, date, false).filter(function (o) { return o.rubriqueId === r.id; });
+    var parM = {}, anon = 0, totR = 0, totD = 0, dep = [];
+    ops.forEach(function (o) {
+      if (o.sens === 'R') { totR += o.montant; if (o.membreId) parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; else anon += o.montant; }
+      else if (o.sens === 'D') { totD += o.montant; dep.push(o); }
+    });
+    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id] }; });
+    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || byName(a, b); } : byName);
+    var init = (tout && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
+    var nature = r.liste === 'etat' ? 'etat' : (opts.nature === 'provisoire' || opts.nature === 'definitive' ? opts.nature : (r.ouverte === false ? 'definitive' : 'provisoire'));
+    return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
+      budget: (r.budgets || {})[ex.id] || 0, def: nature === 'definitive', nature: nature, glob: r.collecte === 'globale',
+      collectes: (function () { var m = {}; ops.forEach(function (o) { if (o.sens === 'R') m[o.date] = (m[o.date] || 0) + o.montant; }); return Object.keys(m).sort().map(function (k) { return { date: k, montant: m[k] }; }); })() };
+  }
+  var LTIT = { etat: 'ETAT DES CONTRIBUTIONS', provisoire: 'LISTE PROVISOIRE DES CONTRIBUTIONS', definitive: 'LISTE DEFINITIVE DES CONTRIBUTIONS' };
+  var LNOM = { etat: 'État ', provisoire: 'Liste provisoire ', definitive: 'Liste définitive ' };
+  var LFIC = { etat: 'Etat ', provisoire: 'Liste provisoire ', definitive: 'Liste definitive ' };
+  function etatRubrique(st, rubId, opts) {
+    var d = dataRubrique(st, rubId, opts), r = d.r;
+    var blocks = entete(st);
+    blocks.push(P([T(LTIT[d.nature], d.nature === 'provisoire' ? { b: true, u: true, col: 'C00000' } : { b: true, u: true })], 'center'));
+    blocks.push(P([T(caps(r.nom), { b: true, size: 13 })], 'center'));
+    blocks.push(P([T((d.tout ? (d.r.periode === 'duree' ? 'Depuis l\'ouverture de la campagne' : 'Depuis l\'ouverture de la rubrique') : 'Exercice ' + d.ex.libelle) + (d.nature === 'etat' ? ', situation au ' : ', situation arrêtée au ') + longDate(d.date))], 'center'));
+    if (d.nature === 'provisoire' && d.r.delai) blocks.push(P([T('Délai de contribution : ' + longDate(d.r.delai), { b: true, col: 'C00000' })], 'center'));
+    if (d.r.taux) blocks.push(P([T('Montant de contribution attendu par membre : ' + xaf(d.r.taux), { b: true })], 'center'));
+    blocks.push(gap(3));
+    var body = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, num(l.montant)]; });
+    if (d.anon) body.push(['', 'Collecte globale', num(d.anon)]);
+    if (d.glob) { if (d.collectes.length) blocks.push({ t: 'table', caption: 'Collectes', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Date de la collecte', 'Montant (XAF)'], body: d.collectes.map(function (c, i) { return [pad(i + 1), frDate(c.date), num(c.montant)]; }), foot: ['', 'Total collecté', num(d.totR)] }); else blocks.push(P([T('Aucune collecte enregistrée à ce jour.')])); }
+    else if (body.length) blocks.push({ t: 'table', caption: 'Contributions', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Noms et prénoms', 'Montant (XAF)'], body: body, foot: ['', 'Total collecté', num(d.totR)] });
+    else blocks.push(P([T('Aucune contribution enregistrée à ce jour.')]));
+    if (d.def && d.dep.length) {
+      blocks.push(gap(2));
+      blocks.push({ t: 'table', caption: 'Dépenses', widths: [0.2, 0.5, 0.3], align: ['center', 'left', 'right'], head: ['Date', 'Libellé', 'Montant (XAF)'], body: d.dep.map(function (o) { return [frDate(o.date), o.libelle || r.libDepense || r.nom, num(o.montant)]; }), foot: ['', 'Total dépensé', num(d.totD)] });
+    }
+    blocks.push(gap(2));
+    var items = [];
+    if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
+    if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
+    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })] });
+    if (d.budget && !d.tout) items.push({ level: 0, runs: [T('Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
+    if (d.def) {
+      items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
+      items.push({ level: 0, runs: [T('Solde de la rubrique : '), T(xaf(d.solde), { b: true })] });
+    }
+    blocks.push({ t: 'bullets', items: items });
+    blocks = blocks.concat(sigEtat(st));
+    return { title: LNOM[d.nature] + r.nom, file: LFIC[d.nature] + r.nom + ' ' + d.date, blocks: blocks, chiffres: { R: d.totR, D: d.totD, solde: d.solde, n: d.lignes.length } };
+  }
+  function texteListe(st, rubId, opts) {
+    var d = dataRubrique(st, rubId, opts), out = [];
+    out.push('*' + LTIT[d.nature] + '*');
+    out.push('*' + caps(d.r.nom) + '*');
+    out.push(st.config.chapelle);
+    out.push((d.tout ? (d.r.periode === 'duree' ? 'Depuis l\'ouverture de la campagne' : 'Depuis l\'ouverture de la rubrique') : 'Exercice ' + d.ex.libelle) + ', situation au ' + frDate(d.date));
+    if (d.nature === 'provisoire' && d.r.delai) out.push('*Délai de contribution : ' + frDate(d.r.delai) + '*');
+    if (d.r.taux) out.push('Montant de contribution attendu par membre : ' + xaf(d.r.taux));
+    out.push('');
+    if (d.glob) { if (d.collectes.length) d.collectes.forEach(function (c, i) { out.push((i + 1) + '. ' + frDate(c.date) + ' : ' + num(c.montant)); }); else out.push('Aucune collecte enregistrée à ce jour.'); }
+    else {
+      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant)); });
+      else out.push('Aucune contribution enregistrée à ce jour.');
+      if (d.anon) out.push('Collecte globale : ' + num(d.anon));
+    }
+    out.push('');
+    out.push('*Total collecté : ' + xaf(d.totR) + '*');
+    if (d.budget && !d.tout) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
+    if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
+    out.push('');
+    out.push('Le Trésorier');
+    out.push(st.config.tresorier);
+    return out.join('\n');
+  }
+
+  /* ---------- Relevé d'un adhérent ---------- */
+  function releveMembre(st, membreId, opts) {
+    opts = opts || {};
+    var m = membre(st, membreId), date = opts.date || today(), ex = exCourant(st);
+    var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { return o.membreId === m.id && o.sens === 'R'; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var tot = 0, parR = {};
+    ops.forEach(function (o) { tot += o.montant; parR[o.rubriqueId] = (parR[o.rubriqueId] || 0) + o.montant; });
+    var blocks = entete(st);
+    blocks.push(P([T('RELEVE DES CONTRIBUTIONS', { b: true, u: true })], 'center'));
+    blocks.push(P([T(m.nom, { b: true, size: 13 })], 'center'));
+    blocks.push(P([T('Exercice ' + ex.libelle + ', situation au ' + longDate(date))], 'center'));
+    blocks.push(gap(3));
+    if (ops.length) {
+      blocks.push({ t: 'table', caption: 'Versements', widths: [0.2, 0.5, 0.3], align: ['center', 'left', 'right'], head: ['Date', 'Rubrique', 'Montant (XAF)'], body: ops.map(function (o) { var r = rub(st, o.rubriqueId); return [frDate(o.date), r ? r.nom : '', num(o.montant)]; }), foot: ['', 'Total', num(tot)] });
+      blocks.push(gap(2));
+      blocks.push(P([T('Récapitulatif par rubrique', { b: true, u: true })]));
+      blocks.push({ t: 'bullets', items: rubsOrdered(st).filter(function (r) { return parR[r.id]; }).map(function (r) { return { level: 0, runs: [T(r.nom + ' : '), T(xaf(parR[r.id]), { b: true })] }; }) });
+    } else blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
+    blocks = blocks.concat(sigEtat(st));
+    return { title: 'Relevé ' + m.nom, file: 'Releve ' + m.nom + ' ' + date, blocks: blocks, chiffres: { total: tot } };
+  }
+
+  /* ---------- Situation de caisse ---------- */
+  function situation(st, opts) {
+    opts = opts || {};
+    var date = opts.date || today(), ex = exCourant(st);
+    var caisse = soldeCaisse(st, date), fa = fondsAffectes(st, date);
+    var somme = fa.reduce(function (s, x) { return s + x.solde; }, 0);
+    var body = [], tr = 0, td = 0;
+    rubsOrdered(st).forEach(function (r) {
+      var t = totaux(st, r, ex.debut, date); if (!t.R && !t.D) return;
+      tr += t.R; td += t.D;
+      body.push([r.nom + (r.type === 'affecte' ? ' (fonds affecté)' : ''), num(t.R), num(t.D), num(t.R - t.D)]);
+    });
+    var tf = totalFonctionnement(st, ex.debut, date);
+    if (tf) { td += tf; body.push(['Fonctionnement', num(0), num(tf), num(-tf)]); }
+    var nd = st.operations.filter(function (o) { return o.lot && o.date >= ex.debut && o.date <= date; }).reduce(function (a, o) { return a + o.montant; }, 0);
+    if (nd) { tr += nd; body.push(['Détail en attente', num(nd), num(0), num(nd)]); }
+    var blocks = entete(st);
+    blocks.push(P([T('SITUATION DE LA CAISSE', { b: true, u: true })], 'center'));
+    blocks.push(P([T('Exercice ' + ex.libelle + ', au ' + longDate(date))], 'center'));
+    blocks.push(gap(3));
+    var items = [{ level: 0, runs: [T('Solde en caisse : '), T(xaf(caisse), { b: true })] },
+      { level: 1, runs: [T('en espèces : '), T(xaf(soldeMode(st, 'E', date)))] },
+      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; }));
+    if (fa.length) {
+      items.push({ level: 0, runs: [T('Fonds affectés compris dans ce solde :')] });
+      fa.forEach(function (x) { items.push({ level: 1, runs: [T(x.rub.nom + ' : '), T(xaf(x.solde))] }); });
+      items.push({ level: 0, runs: [T('Solde réel disponible : '), T(xaf(caisse - somme), { b: true })] });
+    }
+    var ap = assessParoisse(st, ex, date);
+    if (ap && ap.rows.length) {
+      items.push({ level: 0, runs: [T((ap.rub.libDepense || 'Assessment de la paroisse') + ' : fixé '), T(xaf(ap.fixe), { b: true }), T(', versé '), T(xaf(ap.verse), { b: true }), T(', reste à verser '), T(xaf(ap.reste), { b: true })] });
+    }
+    blocks.push({ t: 'bullets', items: items });
+    if (body.length) {
+      blocks.push(gap(2));
+      blocks.push({ t: 'table', caption: 'Mouvements de l\'exercice', widths: [0.43, 0.19, 0.19, 0.19], align: ['left', 'right', 'right', 'right'], head: ['Rubrique', 'Encaissé', 'Dépensé', 'Écart'], body: body, foot: ['Total', num(tr), num(td), num(tr - td)] });
+    }
+    blocks = blocks.concat(sigEtat(st));
+    return { title: 'Situation de caisse', file: 'Situation caisse ' + date, blocks: blocks, chiffres: { caisse: caisse, disponible: caisse - somme } };
+  }
+
+  /* ---------- Rendu HTML (aperçu) ---------- */
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function runsHtml(runs) {
+    return runs.map(function (r) {
+      var s = esc(r.text);
+      if (r.b) s = '<strong>' + s + '</strong>';
+      if (r.i) s = '<em>' + s + '</em>';
+      if (r.u) s = '<u>' + s + '</u>';
+      if (r.size) s = '<span style="font-size:' + (r.size / 11) + 'em">' + s + '</span>';
+      if (r.col) s = '<span style="color:#' + r.col + '">' + s + '</span>';
+      return s;
+    }).join('');
+  }
+  function toHtml(doc) {
+    var h = '';
+    doc.blocks.forEach(function (b) {
+      if (b.t === 'p') h += '<p class="d-p' + (b.tight ? ' d-tight' : '') + '" style="text-align:' + b.align + '">' + runsHtml(b.runs) + '</p>';
+      else if (b.t === 'gap') h += '<div style="height:' + b.h + 'mm"></div>';
+      else if (b.t === 'sig2') h += '<div class="d-sig2"><div>' + b.left.map(function (l, i) { return i ? '<strong>' + esc(l) + '</strong>' : esc(l); }).join('<br><br><br>') + '</div><div style="text-align:right">' + b.right.map(function (l, i) { return i ? '<strong>' + esc(l) + '</strong>' : esc(l); }).join('<br><br><br>') + '</div></div>';
+      else if (b.t === 'logos') h += '<div class="d-logos" style="justify-content:' + (b.mode === 'deux' ? 'space-between' : 'center') + '"><img src="' + b.src + '" alt="Logo de l\'Église presbytérienne camerounaise">' + (b.mode === 'deux' ? '<img src="' + b.src + '" alt="">' : '') + '</div>';
+      else if (b.t === 'h') h += '<p class="d-h"><strong>' + b.num + ' <u>' + esc(b.text) + '</u> :</strong>' + (b.tail ? runsHtml(b.tail) : '') + '</p>';
+      else if (b.t === 'bullets') h += '<div class="d-ul">' + b.items.map(function (it) { return '<div class="d-li" style="padding-left:' + (1.2 + (it.level || 0) * 1.4) + 'em"><span class="d-bul">•</span>' + runsHtml(it.runs) + '</div>'; }).join('') + '</div>';
+      else if (b.t === 'table') {
+        if (b.label) h += '<p class="d-p">' + runsHtml(b.label) + '</p>';
+        h += '<div class="d-tw"><table class="d-t"><thead><tr><th colspan="' + b.head.length + '" class="d-cap">' + esc(b.caption || '') + '</th></tr><tr>' + b.head.map(function (c, i) { return '<th style="text-align:' + (b.align[i] === 'right' ? 'right' : 'left') + '">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          b.body.map(function (row) { return '<tr>' + row.map(function (c, i) { return '<td style="text-align:' + b.align[i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>' +
+          (b.foot ? '<tfoot><tr>' + b.foot.map(function (c, i) { return '<td style="text-align:' + b.align[i] + '">' + esc(c) + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table></div>';
+      }
+    });
+    return h;
+  }
+
+  /* ---------- Rendu PDF (jsPDF) ---------- */
+  function toPdf(doc) {
+    var jsPDF = (globalThis.jspdf || {}).jsPDF;
+    var pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    var M = 20, PW = 210, PH = 297, W = PW - 2 * M, FS = 11, LH = 5.1, y = M + 4;
+    function style(r, size) { pdf.setFont('helvetica', r.b && r.i ? 'bolditalic' : r.b ? 'bold' : r.i ? 'italic' : 'normal'); pdf.setFontSize(size || r.size || FS); }
+    function ensure(h) { if (y + h > PH - M) { pdf.addPage(); y = M + 4; } }
+    function clean(s) { return s.replace(/ /g, ' '); }
+    function flow(runs, x, maxW, align, firstEnsured) {
+      var toks = [];
+      runs.forEach(function (r) { r.text.split(/( +)/).forEach(function (p) { if (p) toks.push({ r: r, text: p, sp: /^ +$/.test(p) }); }); });
+      var lines = [], cur = [], cw = 0;
+      function push() { while (cur.length && cur[cur.length - 1].sp) cw -= cur.pop().w; if (cur.length) lines.push({ toks: cur, w: cw }); cur = []; cw = 0; }
+      toks.forEach(function (t) {
+        style(t.r); t.w = pdf.getTextWidth(clean(t.text));
+        if (t.sp) { if (cur.length) { cur.push(t); cw += t.w; } return; }
+        if (cw + t.w > maxW && cur.length) push();
+        cur.push(t); cw += t.w;
+      });
+      push();
+      lines.forEach(function (ln, li) {
+        var size = Math.max.apply(null, ln.toks.map(function (t) { return t.r.size || FS; }));
+        var lh = LH * size / FS;
+        if (!(li === 0 && firstEnsured)) ensure(lh);
+        var last = li === lines.length - 1;
+        var nsp = ln.toks.filter(function (t) { return t.sp; }).length;
+        var extra = (align === 'justify' && !last && nsp) ? (maxW - ln.w) / nsp : 0;
+        var xx = align === 'center' ? x + (maxW - ln.w) / 2 : align === 'right' ? x + maxW - ln.w : x;
+        ln.toks.forEach(function (t, ti) {
+          var w = t.w + (t.sp ? extra : 0);
+          style(t.r);
+          var cl = t.r.col ? '#' + t.r.col : '#000000'; pdf.setTextColor(cl); pdf.setDrawColor(cl);
+          if (!t.sp) pdf.text(clean(t.text), xx, y);
+          var nxt = ln.toks[ti + 1];
+          if (t.r.u && (!t.sp || (nxt && nxt.r.u))) { pdf.setLineWidth(0.25); pdf.line(xx, y + 0.9, xx + w, y + 0.9); }
+          xx += w;
+        });
+        pdf.setTextColor('#000000'); pdf.setDrawColor('#000000');
+        y += lh;
+      });
+    }
+    function tableEst(b) { return (b.body.length + (b.foot ? 3 : 2)) * 6.4 + (b.label ? LH + 4 : 0); }
+    doc.blocks.forEach(function (b, bi) {
+      if (b.t === 'gap') { y += b.h; return; }
+      if (b.t === 'keep') { ensure(b.h); return; }
+      if (b.t === 'sig2') {
+        ensure(LH * 6); style({});
+        pdf.text(clean(b.left[0]), M, y); pdf.text(clean(b.right[0]), PW - M, y, { align: 'right' });
+        y += LH * 4; style({ b: true });
+        pdf.text(clean(b.left[1]), M, y); pdf.text(clean(b.right[1]), PW - M, y, { align: 'right' });
+        y += LH; return;
+      }
+      if (b.t === 'logos') {
+        var lw = 27, ly = M - 6;
+        if (b.mode === 'deux') { pdf.addImage(b.src, 'JPEG', M, ly, lw, lw); pdf.addImage(b.src, 'JPEG', PW - M - lw, ly, lw, lw); }
+        else pdf.addImage(b.src, 'JPEG', (PW - lw) / 2, ly, lw, lw);
+        y = ly + lw + 6; return;
+      }
+      if (b.t === 'p') { flow(b.runs, M, W, b.align); if (!b.tight) y += 1.6; return; }
+      if (b.t === 'h') {
+        y += 2.5;
+        var nx = doc.blocks[bi + 1], need = LH * 2;
+        if (nx && nx.t === 'table') { var te = tableEst(nx); if (te < PH - 2 * M - 12) need = LH + 4 + te; }
+        ensure(need);
+        var runs = [T(b.num + ' ', { b: true }), T(b.text, { b: true, u: true }), T(' :', { b: true })].concat(b.tail || []);
+        flow(runs, M, W, 'left', true); y += 1.6; return;
+      }
+      if (b.t === 'bullets') {
+        b.items.forEach(function (it) {
+          var ind = 6 + (it.level || 0) * 7;
+          ensure(LH); style({}); pdf.text('•', M + ind - 4, y);
+          flow(it.runs, M + ind, W - ind, 'left', true); y += 0.6;
+        });
+        y += 1.4; return;
+      }
+      if (b.t === 'table') {
+        var est = tableEst(b);
+        if (y + est > PH - M && est < PH - 2 * M) { pdf.addPage(); y = M + 4; }
+        if (b.label) { flow(b.label, M, W, 'left'); y += 4; }
+        var cols = {}; b.align.forEach(function (a, i) { cols[i] = { halign: a, cellWidth: W * b.widths[i] }; });
+        pdf.autoTable({
+          startY: y - 3, margin: { left: M, right: M, top: M, bottom: M }, theme: 'grid',
+          head: [[{ content: clean(b.caption || ''), colSpan: b.head.length, styles: { halign: 'center' } }], b.head.map(function (c, i) { return { content: c, styles: { halign: b.align[i] === 'right' ? 'right' : 'left' } }; })],
+          body: b.body.map(function (r) { return r.map(clean); }),
+          foot: b.foot ? [b.foot.map(function (c, i) { return { content: clean(c), styles: { halign: b.align[i] } }; })] : undefined, showFoot: 'lastPage', showHead: 'everyPage',
+          styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 1.4, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0], valign: 'middle' },
+          headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+          footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+          alternateRowStyles: { fillColor: [255, 255, 255] },
+          columnStyles: cols
+        });
+        y = pdf.lastAutoTable.finalY + 7; return;
+      }
+    });
+    return pdf;
+  }
+
+  function b64Bytes(b64) {
+    if (typeof atob === 'function') { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+    return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+  /* ---------- Rendu Word (docx) ---------- */
+  function toDocx(doc) {
+    var D = globalThis.docx;
+    var TW = 9638; // 17 cm utiles
+    function runs(rs, extra) {
+      return rs.map(function (r) {
+        var o = { text: r.text, bold: !!(r.b || (extra && extra.b)), italics: !!r.i, size: (r.size || 11) * 2, font: 'Arial' };
+        if (r.col) o.color = r.col;
+        if (r.u || (extra && extra.u)) o.underline = {};
+        return new D.TextRun(o);
+      });
+    }
+    var AL = { left: D.AlignmentType.LEFT, center: D.AlignmentType.CENTER, right: D.AlignmentType.RIGHT, justify: D.AlignmentType.JUSTIFIED };
+    var kids = [];
+    function cellP(text, align, bold) { return new D.Paragraph({ alignment: AL[align] || AL.left, children: [new D.TextRun({ text: text, bold: !!bold, size: 19, font: 'Arial' })] }); }
+    doc.blocks.forEach(function (b) {
+      if (b.t === 'sig2') {
+        [0, 1].forEach(function (k) {
+          kids.push(new D.Paragraph({ tabStops: [{ type: D.TabStopType.RIGHT, position: TW }], spacing: { before: k ? 720 : 120 }, children: [new D.TextRun({ text: b.left[k], bold: k === 1, size: 22, font: 'Arial' }), new D.TextRun({ children: [new D.Tab()] }), new D.TextRun({ text: b.right[k], bold: k === 1, size: 22, font: 'Arial' })] }));
+        });
+        return;
+      }
+      if (b.t === 'logos') {
+        var bytes = b64Bytes(b.src.split(',')[1]);
+        function img() { return new D.ImageRun({ type: 'jpg', data: bytes, transformation: { width: 102, height: 102 }, altText: { title: 'Logo', description: 'Logo de l\'Église presbytérienne camerounaise', name: 'logo' } }); }
+        kids.push(b.mode === 'deux'
+          ? new D.Paragraph({ tabStops: [{ type: D.TabStopType.RIGHT, position: TW }], spacing: { after: 120 }, children: [img(), new D.TextRun({ children: [new D.Tab()] }), img()] })
+          : new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { after: 120 }, children: [img()] }));
+        return;
+      }
+      if (b.t === 'gap') { kids.push(new D.Paragraph({ spacing: { after: 0 }, children: [new D.TextRun({ text: '', size: Math.max(2, Math.round(b.h * 4)) })] })); return; }
+      if (b.t === 'p') { kids.push(new D.Paragraph({ alignment: AL[b.align] || AL.left, spacing: { after: b.tight ? 0 : 100 }, children: runs(b.runs) })); return; }
+      if (b.t === 'h') {
+        kids.push(new D.Paragraph({ spacing: { before: 160, after: 100 }, keepNext: true, children: [new D.TextRun({ text: b.num + ' ', bold: true, size: 22, font: 'Arial' }), new D.TextRun({ text: b.text, bold: true, underline: {}, size: 22, font: 'Arial' }), new D.TextRun({ text: ' :', bold: true, size: 22, font: 'Arial' })].concat(b.tail ? runs(b.tail) : []) }));
+        return;
+      }
+      if (b.t === 'bullets') { b.items.forEach(function (it, ii) { kids.push(new D.Paragraph({ numbering: { reference: 'puces', level: it.level || 0 }, spacing: { after: ii === b.items.length - 1 ? 140 : 40 }, children: runs(it.runs) })); }); return; }
+      if (b.t === 'table') {
+        if (b.label) kids.push(new D.Paragraph({ spacing: { before: 80, after: 80 }, keepNext: true, children: runs(b.label) }));
+        var widths = b.widths.map(function (w) { return Math.round(TW * w); });
+        function row(cells, bold) { return new D.TableRow({ children: cells.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i], bold)] }); }) }); }
+        var rows = [new D.TableRow({ tableHeader: true, children: [new D.TableCell({ columnSpan: b.head.length, width: { size: TW, type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(b.caption || '', 'center', true)] })] }),
+          new D.TableRow({ tableHeader: true, children: b.head.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i] === 'right' ? 'right' : 'left', true)] }); }) })];
+        b.body.forEach(function (r) { rows.push(row(r, false)); });
+        if (b.foot) rows.push(row(b.foot, true));
+        kids.push(new D.Table({ width: { size: TW, type: D.WidthType.DXA }, columnWidths: widths, rows: rows }));
+        kids.push(new D.Paragraph({ spacing: { after: 120 }, children: [] }));
+      }
+    });
+    var lv = [0, 1, 2].map(function (l) { return { level: l, format: D.LevelFormat.BULLET, text: '•', alignment: D.AlignmentType.LEFT, style: { paragraph: { indent: { left: 567 + l * 397, hanging: 283 } } } }; });
+    return new D.Document({
+      creator: 'Trésorerie Chapelle Luther', title: doc.title,
+      styles: { default: { document: { run: { font: 'Arial', size: 22 } } } },
+      numbering: { config: [{ reference: 'puces', levels: lv }] },
+      sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children: kids }]
+    });
+  }
+
+  /* ---------- Import d'une liste (texte lu par une IA) ---------- */
+  function parseMontant(s) {
+    var m = s.match(/(\d{1,3}(?:[ .  ]\d{3})+|\d+)(?!.*\d)/);
+    if (!m) return null;
+    return { montant: Number(m[1].replace(/[^\d]/g, '')), reste: s.slice(0, m.index) + s.slice(m.index + m[0].length) };
+  }
+  function matchMembre(st, nom) {
+    var tk = norm(nom).split(' ').filter(function (t) { return t.length > 1; });
+    if (!tk.length) return null;
+    var best = null, bs = 0;
+    st.membres.forEach(function (m) {
+      var mt = norm(m.nom).split(' ');
+      var hit = tk.filter(function (t) { return mt.indexOf(t) >= 0; }).length;
+      if (!hit || tk.indexOf(mt[0]) < 0) return;
+      var sc = hit / Math.max(tk.length, mt.length) + (norm(m.nom) === norm(nom) ? 1 : 0);
+      if (sc > bs) { bs = sc; best = m; }
+    });
+    return bs >= 0.5 ? best : null;
+  }
+  function parseListe(st, texte) {
+    return texte.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var p = parseMontant(l.replace(/(F\s*CFA|FCFA|XAF|F)\s*$/i, ''));
+      var nom = (p ? p.reste : l).replace(/^[\s\d.)\-•*]+(?=[A-Za-zÀ-ÿ])/, '').replace(/[;:=\-–,]+\s*$/, '').replace(/\s+/g, ' ').trim();
+      var m = matchMembre(st, nom);
+      var mt = p ? p.montant : 0;
+      return { brut: l, nom: nom, montant: mt, membreId: m ? m.id : (nom && mt ? 'nouveau' : 'ignorer') };
+    });
+  }
+
+  /* ---------- Dictée et listes : analyse du texte ---------- */
+  var NW = { zero: 0, 'zéro': 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
+    vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000 };
+  function motsEnChiffres(txt) {
+    var re = /(?:^|[^a-zà-ÿ])((?:(?:z[eé]ro|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille|et)(?:[\s-]+|(?=[^a-zà-ÿ])|$))+)/gi;
+    return txt.replace(re, function (all, seq) {
+      var pre = all.slice(0, all.length - seq.length);
+      var ws = seq.toLowerCase().split(/[\s-]+/).filter(Boolean), nums = ws.filter(function (w) { return w !== 'et'; });
+      if (!nums.length || (nums.length === 1 && (nums[0] === 'un' || nums[0] === 'une'))) return all;
+      var total = 0, cur = 0, prev = '';
+      nums.forEach(function (w) {
+        if (w.indexOf('cent') === 0) cur = (cur || 1) * 100;
+        else if (w === 'mille') { total += (cur || 1) * 1000; cur = 0; }
+        else if (w.indexOf('vingt') === 0 && prev === 'quatre') cur = cur - 4 + 80;
+        else cur += NW[w];
+        prev = w;
+      });
+      var trail = /\s$/.test(seq) ? ' ' : '';
+      return pre + String(total + cur) + trail;
+    });
+  }
+  function lev(a, b) {
+    if (a === b) return 0; var m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+    var p = [], c, i, j; for (j = 0; j <= n; j++) p[j] = j;
+    for (i = 1; i <= m; i++) { c = [i]; for (j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+    return p[n];
+  }
+  function sim(a, b) {
+    if (a === b) return 1;
+    var mn = Math.min(a.length, b.length);
+    if (mn >= 5 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return 0.9;
+    return 1 - lev(a, b) / Math.max(a.length, b.length);
+  }
+  var STOP = ['DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'ET', 'POUR', 'A', 'AU', 'AUX', 'EN', 'D', 'L', 'F', 'FCFA', 'CFA', 'FRANCS', 'FRANC', 'XAF', 'DONNE', 'VERSE', 'PAYE', 'COTISE',
+    'MONSIEUR', 'MADAME', 'MR', 'MME', 'M', 'FRERE', 'SOEUR', 'MEMBRE', 'SON', 'SA', 'SES', 'UN', 'UNE'];
+  var AMT = /\d{1,3}(?:[ .,  ]\d{3})+|\d+/g;
+  function trouveRubrique(st, toks) {
+    var best = null, bs = 0, tie = false, used = [], ouvertes = st.rubriques.filter(function (r) { return r.ouverte !== false; });
+    function sig(r) { return norm(r.nom).split(' ').filter(function (t) { return t.length > 2 && STOP.indexOf(t) < 0; }); }
+    var freq = {}, fam = {};
+    ouvertes.forEach(function (r) { sig(r).forEach(function (t) { freq[t] = (freq[t] || 0) + 1; }); });
+    st.membres.forEach(function (m) { m.nom.split(/\s+/).forEach(function (w) { if (w === w.toUpperCase() && norm(w).length > 2) fam[norm(w)] = 1; }); });
+    function famLike(t) { if (fam[t]) return true; for (var f in fam) if (simNom(t, f) >= 0.8) return true; return false; }
+    ouvertes.forEach(function (r) {
+      var rt = sig(r);
+      if (!rt.length) return;
+      var hit = 0, u = [], uniq = 0;
+      rt.forEach(function (t) { var bi = -1, bv = 0; toks.forEach(function (x, i) { var s = sim(t, x); if (s > bv) { bv = s; bi = i; } }); if (bv >= 0.8) { hit++; u.push(bi); if (freq[t] === 1 && !famLike(t) && t.length >= 5) uniq++; } });
+      var sc = hit / rt.length + uniq * 0.05 + hit * 0.01;
+      if (!hit || (hit / rt.length < 0.5 && !uniq)) return;
+      if (sc > bs + 1e-9) { bs = sc; best = r; tie = false; used = u; } else if (Math.abs(sc - bs) < 1e-9) tie = true;
+    });
+    return best && !tie ? { r: best, used: used } : null;
+  }
+  function phon(t, sansDiph) {
+    var s = (t || '').replace(/[^A-Z]/g, '');
+    s = s.replace(/^M(?=[BP])/, '').replace(/^N(?=[DGKTSZJ])/, '');
+    s = s.replace(/PH/g, 'F').replace(/QU/g, 'K').replace(/CK/g, 'K').replace(/TCH/g, 'J').replace(/TJ/g, 'J').replace(/DJ/g, 'J').replace(/DZ/g, 'J').replace(/CH/g, 'J')
+      .replace(/C(?=[EIY])/g, 'S').replace(/C/g, 'K').replace(/Q/g, 'K').replace(/GU(?=[EI])/g, 'G').replace(/GN/g, 'N')
+      .replace(/EAU|AU/g, 'O').replace(/OU/g, 'U').replace(sansDiph ? /$^/ : /AI|EI/g, 'E').replace(/Y/g, 'I').replace(/H/g, '').replace(/W/g, 'U').replace(/X/g, 'KS').replace(/Z/g, 'S');
+    return s.replace(/(.)\1+/g, '$1');
+  }
+  function simNom(a, b) {
+    var d = sim(a, b), pa = phon(a), pb = phon(b), qa = phon(a, true), qb = phon(b, true);
+    if (pa && pb) d = Math.max(d, sim(pa, pb));
+    if (qa && qb) d = Math.max(d, sim(qa, qb));
+    return d;
+  }
+  function trouveMembre(st, toks) {
+    var cands = [], prox = [];
+    st.membres.forEach(function (m) {
+      var raw = m.nom.split(/\s+/).filter(Boolean), mt = [], fam = [];
+      raw.forEach(function (w) { var n = norm(w); if (n.length > 1) { mt.push(n); fam.push(w === w.toUpperCase()); } });
+      var hit = 0, sum = 0, famHit = false, best = 0;
+      mt.forEach(function (t, k) {
+        var bv = 0; toks.forEach(function (x) { var s = simNom(t, x); if (s > bv) bv = s; });
+        if (fam[k] || mt.length === 1) best = Math.max(best, bv);
+        if (bv >= 0.78) { hit++; sum += bv; if (fam[k] && t.length >= 3) famHit = true; }
+      });
+      if (hit && (hit >= 2 || famHit)) cands.push({ m: m, hit: hit, sum: sum, ratio: hit / mt.length });
+      if (toks.length) prox.push({ m: m, s: best + 0.08 * Math.max(0, hit - 1), hit: hit });
+    });
+    prox.sort(function (a, b) { return b.s - a.s; });
+    var sugg = prox.filter(function (x) { return x.s >= 0.5; }).slice(0, 3).map(function (x) { return x.m.id; });
+    cands.sort(function (a, b) { return b.hit - a.hit || b.ratio - a.ratio || b.sum - a.sum; });
+    if (!cands.length) {
+      if (prox.length && prox[0].s >= 0.62 && (toks.length === 1 || prox[0].hit >= 1)) return { m: prox[0].m, douteux: true, sugg: sugg };
+      return sugg.length ? { m: null, douteux: true, sugg: sugg } : null;
+    }
+    var c0 = cands[0], c1 = cands[1];
+    var douteux = !!c1 && c1.hit === c0.hit && !(c0.ratio === 1 && c1.ratio < 1);
+    if (sugg.indexOf(c0.m.id) < 0) sugg.unshift(c0.m.id);
+    return { m: c0.m, douteux: douteux, sugg: sugg.slice(0, 3) };
+  }
+  function analyseSegment(st, head, montant, defRub, brut) {
+    var words = head.replace(/[;:=,.!?()«»"'’]+/g, ' ').split(/\s+/).filter(Boolean);
+    var toks = words.map(function (w) { return norm(w); });
+    var fr = trouveRubrique(st, toks), r = fr ? fr.r : rub(st, defRub);
+    var restIdx = toks.map(function (t, i) { return i; }).filter(function (i) { return !(fr && fr.used.indexOf(i) >= 0) && toks[i] && STOP.indexOf(toks[i]) < 0 && !/^\d+$/.test(toks[i]); });
+    var restToks = restIdx.map(function (i) { return toks[i]; });
+    var nom = restIdx.map(function (i) { return words[i]; }).join(' ');
+    var glob = r && r.collecte === 'globale';
+    var fm = glob ? null : trouveMembre(st, restToks);
+    if (!montant && r && r.montantDefaut) montant = r.montantDefaut;
+    return {
+      brut: brut, nom: nom, montant: montant || 0, rubriqueId: r ? r.id : '', rubDefaut: !fr, glob: glob,
+      membreId: glob ? '' : (fm && fm.m ? fm.m.id : (nom && montant ? 'nouveau' : 'ignorer')), douteux: !!(fm && fm.douteux), sugg: fm ? fm.sugg : []
+    };
+  }
+  function parseSaisie(st, texte, defRub) {
+    var out = [], cur = defRub, TITRE = /\b(contributions?|cotisations?|liste|montants?|fcfa|cfa)\b/i;
+    out.totalAnnonce = 0; out.entete = ''; out.rubEntete = '';
+    var t0 = (texte || '').replace(/(\d[\d .,  ]*\d|\d)\s*mille\b/gi, function (a, n) { return String(Number(n.replace(/[^\d]/g, '')) * 1000); });
+    motsEnChiffres(t0).split(/\n+/).forEach(function (ligne) {
+      ligne = ligne.replace(/^\s*\d{1,2}\s*[.)-]\s+/, '');
+      if (/^\s*(?:sous[\s-]?)?(?:montant\s+)?total\b/i.test(ligne)) {
+        var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
+        return;
+      }
+      AMT.lastIndex = 0; var aMontant = AMT.test(ligne); AMT.lastIndex = 0;
+      if (!aMontant && /[A-Za-zÀ-ÿ]{2,}/.test(ligne)) {
+        var tk = ligne.replace(/[;:=,.!?()«»"'’]+/g, ' ').split(/\s+/).filter(Boolean).map(norm);
+        var fr = trouveRubrique(st, tk);
+        if (fr && (TITRE.test(ligne) || !out.length)) { cur = fr.r.id; out.rubEntete = fr.r.id; if (!out.entete) out.entete = ligne.trim(); return; }
+        if (TITRE.test(ligne) || !out.length) { if (!out.entete) out.entete = ligne.trim(); return; }
+      }
+      var last = 0, m;
+      while ((m = AMT.exec(ligne))) {
+        var head = ligne.slice(last, m.index), val = Number(m[0].replace(/[^\d]/g, ''));
+        var brut = (head + m[0]).replace(/^[\s,;.]+/, '').trim();
+        last = AMT.lastIndex;
+        var tail = ligne.slice(last).match(/^\s*(?:f\s*cfa|fcfa|cfa|francs?|xaf|f)\b\.?/i);
+        if (tail) { brut += tail[0]; last += tail[0].length; AMT.lastIndex = last; }
+        if (!/[A-Za-zÀ-ÿ]/.test(head) && out.length && !out[out.length - 1].montant) { out[out.length - 1].montant = val; out[out.length - 1].brut += ' ' + m[0]; continue; }
+        if (!/[A-Za-zÀ-ÿ]/.test(head)) {
+          if (/\?/.test(head)) out.push({ brut: brut, nom: '', montant: val, rubriqueId: cur || '', rubDefaut: true, glob: false, membreId: 'ignorer', douteux: true });
+          continue;
+        }
+        out.push(analyseSegment(st, head.replace(/^\s*et\s+/i, ''), val, cur, brut.replace(/^et\s+/i, '')));
+      }
+      var rest = ligne.slice(last);
+      if (/[A-Za-zÀ-ÿ]{2,}/.test(rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ''))) {
+        var sg = analyseSegment(st, rest, 0, cur, rest.replace(/^[\s,;.]+/, '').trim()), pv = out[out.length - 1];
+        if (!sg.nom && !sg.rubDefaut && pv && pv.rubDefaut && pv.montant) { pv.rubriqueId = sg.rubriqueId; pv.rubDefaut = false; pv.glob = sg.glob; pv.brut += ' ' + sg.brut; }
+        else if (sg.montant) out.push(sg);
+      }
+    });
+    if (out.rubEntete) out.forEach(function (r) { if (r.rubDefaut && r.rubriqueId === out.rubEntete) r.rubDefaut = false; });
+    return out;
+  }
+
+  /* ---------- État de passation ---------- */
+  function passation(st, opts) {
+    opts = opts || {};
+    var date = opts.date || today(), ex = exCourant(st), ch = st.config.chapelle;
+    var caisse = soldeCaisse(st, date), fa = fondsAffectes(st, date), somme = fa.reduce(function (s, x) { return s + x.solde; }, 0);
+    var blocks = entete(st);
+    blocks.push(P([T('ETAT DE PASSATION DE LA TRESORERIE', { b: true, u: true })], 'center'));
+    blocks.push(P([T(ch + ', arrêté au ' + longDate(date))], 'center'));
+    blocks.push(gap(4));
+    blocks.push(P([T('Le présent état arrête les fonds remis par le trésorier sortant au trésorier entrant, ainsi que les engagements en cours de la ' + ch + '.')], 'justify'));
+    blocks.push({ t: 'h', num: 'I.', text: 'Fonds remis' });
+    blocks.push({ t: 'bullets', items: [
+      { level: 0, runs: [T('Solde en caisse : '), T(xaf(caisse), { b: true })] },
+      { level: 1, runs: [T('en espèces : '), T(xaf(soldeMode(st, 'E', date)))] },
+      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; })) });
+    blocks.push({ t: 'h', num: 'II.', text: 'Fonds affectés' });
+    if (fa.length) {
+      var it = fa.map(function (x) { return { level: 0, runs: [T(x.rub.nom + ' : '), T(xaf(x.solde), { b: true })] }; });
+      it.push({ level: 0, runs: [T('Solde réel disponible : '), T(xaf(caisse - somme), { b: true })] });
+      blocks.push({ t: 'bullets', items: it });
+    } else blocks.push(P([T('Néant.')]));
+    blocks.push({ t: 'h', num: 'III.', text: 'Assessment de la paroisse' });
+    var ap = assessParoisse(st, ex, date);
+    if (ap && ap.rows.length) {
+      var ia = ap.rows.map(function (x) { return { level: 0, runs: [T(trimLabel(x.t.num) + ' : fixé ' + xaf(x.t.montant) + ', '), T(x.reste ? 'reste ' + xaf(x.reste) : 'soldé', { b: true })] }; });
+      ia.push({ level: 0, runs: [T('Reste à verser à la paroisse : '), T(xaf(ap.reste), { b: true })] });
+      blocks.push({ t: 'bullets', items: ia });
+    } else blocks.push(P([T('Néant.')]));
+    blocks.push({ t: 'h', num: 'IV.', text: 'Mouvements de l\'exercice ' + ex.libelle });
+    var body = [], tr = 0, td = 0;
+    rubsOrdered(st).forEach(function (r) { var t = totaux(st, r, ex.debut, date); if (!t.R && !t.D) return; tr += t.R; td += t.D; body.push([r.nom, num(t.R), num(t.D), num(t.R - t.D)]); });
+    var tf = totalFonctionnement(st, ex.debut, date); if (tf) { td += tf; body.push(['Fonctionnement', num(0), num(tf), num(-tf)]); }
+    var nd2 = st.operations.filter(function (o) { return o.lot && o.date >= ex.debut && o.date <= date; }).reduce(function (a, o) { return a + o.montant; }, 0);
+    if (nd2) { tr += nd2; body.push(['Détail en attente', num(nd2), num(0), num(nd2)]); }
+    if (body.length) blocks.push({ t: 'table', caption: 'Mouvements', widths: [0.43, 0.19, 0.19, 0.19], align: ['left', 'right', 'right', 'right'], head: ['Rubrique', 'Encaissé', 'Dépensé', 'Écart'], body: body, foot: ['Total', num(tr), num(td), num(tr - td)] });
+    else blocks.push(P([T('Néant.')]));
+    blocks.push({ t: 'h', num: 'V.', text: 'Adhérents et mensuelles' });
+    var nIns = st.membres.filter(function (m) { return (m.inscrits || []).indexOf(ex.id) >= 0; }).length;
+    var last = null; seancesSorted(st).forEach(function (s) { if (s.date <= date) last = s; });
+    var iv = [{ level: 0, runs: [T('Adhérents enregistrés : '), T(String(st.membres.length), { b: true }), T(', dont '), T(String(nIns), { b: true }), T(' inscrits pour l\'exercice ' + ex.libelle)] }];
+    if (last) iv.push({ level: 0, runs: [T('Dernière mensuelle : '), T(ordinal(last.numero) + ' du ' + frDate(last.date), { b: true })] });
+    blocks.push({ t: 'bullets', items: iv });
+    blocks.push(gap(6));
+    blocks.push({ t: 'sig2', left: ['Le Trésorier sortant', st.config.tresorier], right: ['Le Trésorier entrant', (opts.entrant || '').trim() || '……………………………'] });
+    blocks.push(gap(10));
+    blocks.push(P([T('Visa du Président de la ' + ch)], 'center'));
+    var bp = bureauPour(st, ex), pres = bp && bp.membres.filter(function (x) { return x.fonction === 'Président'; })[0], pm = pres && membre(st, pres.membreId);
+    if (pm) { blocks.push(gap(14)); blocks.push(P([T(pm.nom, { b: true })], 'center')); }
+    return { title: 'État de passation', file: 'Etat de passation ' + date, blocks: blocks, chiffres: { caisse: caisse } };
+  }
+  function seanceCouvrant(st, date, ref) {
+    var ss = seancesSorted(st);
+    for (var i = 0; i < ss.length; i++) if (ss[i].date >= date) return ss[i].date < (ref || today()) ? ss[i] : null;
+    return null;
+  }
+
+  return {
+    uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
+    defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
+    rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget,
+    depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
+    assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
+    rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,
+    toHtml: toHtml, toPdf: toPdf, toDocx: toDocx, parseListe: parseListe, matchMembre: matchMembre, parseSaisie: parseSaisie, motsEnChiffres: motsEnChiffres, phon: phon, passation: passation, seanceCouvrant: seanceCouvrant
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Core;

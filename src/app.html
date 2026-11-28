@@ -83,6 +83,7 @@ input.fe-mt { height: 40px; }
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.ghost { background: transparent; }
+.btn.primary.calm { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .btn.danger { color: var(--out); border-color: currentColor; }
 .btn.wide { width: 100%; }
 .fe-row.bud-row { grid-template-columns: minmax(0, 1fr) auto; }
@@ -654,7 +655,7 @@ nav button.on { color: var(--accent); }
     h += '</div>';
     var ta = ui.imp.totalAnnonce;
     if (ta) h += ta === tot ? '<p class="note ok">Total de la liste : ' + X(ta) + '. Il correspond aux lignes retenues.</p>' : '<p class="note">Total de la liste : ' + X(ta) + ', total des lignes retenues : ' + X(tot) + '. Écart de ' + X(Math.abs(ta - tot)) + ' : vérifiez les montants.</p>';
-    h += '<button class="btn primary wide" data-act="imp-ok"' + (n ? '' : ' disabled') + '>Enregistrer ' + n + ' contribution' + (n > 1 ? 's' : '') + ' · ' + X(tot) + '</button></div>';
+    h += '<button class="btn primary wide" data-act="imp-ok"' + (n ? '' : ' disabled') + '>Enregistrer ' + n + ' contribution' + (n > 1 ? 's' : '') + ' · ' + X(tot) + '</button><button type="button" class="btn wide" data-act="imp-cancel">Annuler, ne rien enregistrer</button></div>';
     return h;
   }
 
@@ -893,6 +894,7 @@ nav button.on { color: var(--accent); }
       if (rd.demo) h += '<p class="note">Cette sauvegarde contient les opérations d\'exemple de la version d\'essai. Vous pouvez tout reprendre, ou ne garder que les adhérents, les rubriques et le bureau pour démarrer des comptes propres, sans aucune opération.</p>' +
         '<button class="btn primary" data-act="restore-ok" data-v="propre">Garder adhérents, rubriques et bureau</button><button class="btn danger" data-act="restore-ok" data-v="tout">Tout reprendre</button>';
       else h += '<button class="btn danger" data-act="restore-ok" data-v="tout">Remplacer par cette sauvegarde</button>';
+      h += '<button class="btn" data-act="restore-cancel">Annuler</button>';
     }
     h += '</div>';
     h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + '. Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
@@ -941,7 +943,7 @@ nav button.on { color: var(--accent); }
       pickField('o-mem', 'memNone', o.membreId || '', null, '', 'Adhérent') +
       '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>Montant (XAF)<input id="o-mt" inputmode="numeric" value="' + o.montant + '"></label>' +
       segCtl('o-pay', o.mode === 'OM' || o.mode === 'AR' ? o.mode : 'E', [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']], 'Où est l\'argent') +
-      '<label id="o-det-wrap"' + (o.mode === 'AR' ? '' : ' hidden') + '>Argent détenu par<input id="o-det" value="' + E(o.det || '') + '" autocomplete="off"></label>' +
+      '<div id="o-det-wrap" class="fld"' + (o.mode === 'AR' ? '' : ' hidden') + '><label>Argent détenu par<input id="o-det" value="' + E(o.det || '') + '" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-o-det">' + nameSugg('o-det', o.det || '') + '</div></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button><button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer l\'opération') + '</button></form>';
   }
   function shSeance(id) {
@@ -960,6 +962,7 @@ nav button.on { color: var(--accent); }
     document.querySelectorAll('nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === ui.tab); });
     $('#ex-chip').textContent = ex().libelle.replace(' (exemple)', '');
     if (mic.on) { if ($('#mic-btn')) micUi(); else micStop(); }
+    if (ui.tab === 'reglages') Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form] button[type="submit"]'), function (sb) { sb.classList.add('calm'); });
     renderSheet();
   }
   function renderSheet() {
@@ -1285,6 +1288,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (b.dataset.t === 'rubR' && ui.mode === 'R' && ui.rMode === 'feuille' && Object.keys(ui.fe).some(function (k) { return amountIn(ui.fe[k]); })) { toast('Enregistrez d\'abord les montants saisis pour cette rubrique.'); return; }
       syncRapportText(); openPk({ t: b.dataset.t, kind: PK_KIND[b.dataset.t] }); return; }
     if (a === 'fpick') { openPk({ field: b.dataset.for, kind: b.dataset.kind, extra: { exclude: b.dataset.ex || '', nouveau: b.dataset.nv || '', sugg: (b.dataset.sg || '').split(',').filter(Boolean) } }); return; }
+    if (a === 'imp-cancel') { ui.imp = null; ui.impTxt = ''; resetPay('payL'); render(); toast('Analyse annulée : rien n\'a été enregistré.'); return; }
     if (a === 'imp-pick') { var ip = ui.imp[Number(b.dataset.i)]; ip.membreId = b.dataset.id; ip.douteux = false; render(); return; }
     if (a === 'close-pk') { closePk(); return; }
     if (a === 'pk-set') {
@@ -1308,6 +1312,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       S.exercices.push(nx); S.exerciceId = nx.id; ui.confirm = null; commit('Exercice ' + nx.libelle + ' ouvert'); return;
     }
     if (a === 'backup') { saveFile('Sauvegarde LB ACH ' + C.today() + '.txt', JSON.stringify(S), function () { S.config.lastBackup = C.today(); save(); render(); }); return; }
+    if (a === 'restore-cancel') { ui.restore = null; render(); return; }
     if (a === 'restore-ok') {
       var rs = ui.restore, propre = b.dataset.v === 'propre'; if (!rs) return;
       if (propre) C.repartir(rs);
@@ -1352,8 +1357,13 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   });
   function selectPrompt() { var el = $('#prompt-txt'); if (!el) return; var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); toast('Texte sélectionné : copiez-le.'); }
 
+  function aEnregistrer(t) {
+    if (ui.tab !== 'reglages' || !t.closest) return;
+    var fm0 = t.closest('#view form[data-form]'), sb0 = fm0 && fm0.querySelector('button[type="submit"]');
+    if (sb0) sb0.classList.remove('calm');
+  }
   document.addEventListener('input', function (ev) {
-    var t = ev.target;
+    var t = ev.target; aEnregistrer(t);
     if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }
     else if (t.id === 'f-mt') { ui.amt = t.value; ui.amtTyped = true; }
     else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
@@ -1361,6 +1371,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id && t.id.indexOf('det-pay') === 0) { ui['det_' + t.id.slice(4)] = t.value; var sgp = $('#sg-' + t.id); if (sgp) sgp.innerHTML = nameSugg(t.id, t.value); }
     else if (t.classList && t.classList.contains('bud-mt')) { var bs = 0; Array.prototype.forEach.call(document.querySelectorAll('.bud-mt[data-g="c"]'), function (i) { bs += amountIn(i.value); }); $('#bud-tot').textContent = C.xaf(bs); }
     else if (t.classList && t.classList.contains('p-sol')) { var ps = 0; Array.prototype.forEach.call(document.querySelectorAll('.p-sol'), function (i) { ps += amountIn(i.value); }); $('#p-tot').textContent = C.xaf(ps); }
+    else if (t.id === 'o-det') { var sgo = $('#sg-o-det'); if (sgo) sgo.innerHTML = nameSugg('o-det', t.value); }
     else if (t.id === 'lot-det') { var sgl = $('#sg-lot-det'); if (sgl) sgl.innerHTML = nameSugg('lot-det', t.value); }
     else if (t.dataset && t.dataset.fe) { ui.fe[t.dataset.fe] = t.value; var ft = $('#fe-tot'); if (ft) ft.innerHTML = feTotal(); }
     else if (t.id === 'ct-e') ctCheck();
@@ -1377,7 +1388,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.dataset && t.dataset.imp === 'mt') { ui.imp[Number(t.dataset.i)].montant = amountIn(t.value); }
   });
   document.addEventListener('change', function (ev) {
-    var t = ev.target;
+    var t = ev.target; aEnregistrer(t);
     if (t.id === 'f-date') { ui.date = t.value || C.today(); render(); }
     else if (t.id === 'f-rub') { var fm = $('#f-mt'); if (fm) ui.amt = fm.value === (String((C.rub(S, ui.rubR) || {}).montantDefaut || '')) && !ui.amtTyped ? '' : fm.value; ui.rubR = t.value; render(); }
     else if (t.id === 'f-date') { var fm2 = $('#f-mt'); if (fm2 && ui.amtTyped) ui.amt = fm2.value; }

@@ -64,7 +64,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 10;
+  var DEPV = 11, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -72,7 +72,7 @@ var Core = (function () {
     var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [] };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
-      st.rubriques.push({ id: 'r' + i, nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 1000 : 0,
+      st.rubriques.push({ id: 'r' + i, nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
         libDepense: r[0] === 'Assessment' ? 'Assessment de la paroisse' : '', liste: LISTE_ETAT.indexOf(norm(r[0])) >= 0 ? 'etat' : 'pd',
         collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice' });
     });
@@ -215,13 +215,15 @@ var Core = (function () {
   /* Les sauvegardes acceptées sont au format courant (voir lisible) ; on complète seulement les champs absents. */
   function migrate(st) {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
+    // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
+    if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
     st.depV = Math.max(st.depV || 0, DEPV);
     return st;
   }
   /* Contrôle d'un fichier de sauvegarde : renvoie '' s'il est utilisable, sinon le motif du refus. */
   function lisible(d) {
     if (!d || typeof d !== 'object' || !Array.isArray(d.membres) || !Array.isArray(d.rubriques) || !Array.isArray(d.operations) || !d.config || !Array.isArray(d.exercices) || !d.exercices.length) return 'Ce fichier n\'est pas une sauvegarde de la trésorerie.';
-    if ((d.depV || 0) < DEPV) return 'Cette sauvegarde vient d\'une version plus ancienne. Rouvrez l\'ancienne application, rechargez la page, puis refaites la sauvegarde.';
+    if ((d.depV || 0) < DEPV_MIN) return 'Cette sauvegarde vient d\'une version plus ancienne. Rouvrez l\'ancienne application, rechargez la page, puis refaites la sauvegarde.';
     return '';
   }
 

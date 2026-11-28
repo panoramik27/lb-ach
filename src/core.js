@@ -47,15 +47,30 @@ var Core = (function () {
     };
   }
 
-  // Rubriques proposées au premier démarrage : [nom, type, détail nominatif dans le rapport]
+  // Rubriques proposées au premier démarrage, par ordre d'importance : [nom, type, détail nominatif dans le rapport]
   var RUBRIQUES = [
-    ['Inscription', 'chapelle', false], ['Assessment', 'chapelle', false], ['Projet rentable', 'chapelle', false],
-    ['Amendes', 'chapelle', false], ['Offrandes', 'chapelle', false],
-    ['Visite léproserie', 'chapelle', false], ['Visite prison', 'chapelle', false], ['Rentrée scolaire', 'chapelle', false],
-    ['Noël en partage', 'chapelle', false], ['Retraite spirituelle', 'chapelle', false],
-    ['Soutien presbytérien congrès ACH', 'chapelle', false], ['Divers', 'chapelle', false],
-    ['Opération construction', 'affecte', true]
+    ['Inscription', 'chapelle', false, 'r0'], ['Assessment', 'chapelle', false, 'r1'], ['Retraite spirituelle', 'chapelle', false, 'r9'],
+    ['Opération construction', 'affecte', true, 'r12'],
+    ['Visite prison', 'chapelle', false, 'r6'], ['Visite léproserie', 'chapelle', false, 'r5'], ['Rentrée scolaire', 'chapelle', false, 'r7'],
+    ['Noël en partage', 'chapelle', false, 'r8'], ['Projet rentable', 'chapelle', false, 'r2'], ['Amendes', 'chapelle', false, 'r3'],
+    ['Offrandes', 'chapelle', false, 'r4'], ['Soutien presbytérien congrès ACH', 'chapelle', false, 'r10'], ['Divers', 'chapelle', false, 'r11']
   ];
+  /* Remet les rubriques connues dans l'ordre d'importance ci-dessus ; les autres gardent leur rang à la suite. */
+  function ordreImportance(st) {
+    var pos = {}, cur = st.rubriques.slice().sort(function (a, b) { return a.ordre - b.ordre; });
+    RUBRIQUES.forEach(function (r, k) { pos[norm(r[0])] = k; });
+    var rang = function (r) { var p = pos[norm(r.nom)]; return p === undefined ? 1000 + cur.indexOf(r) : p; };
+    cur.slice().sort(function (a, b) { return rang(a) - rang(b); }).forEach(function (r, k) { r.ordre = k; });
+  }
+  /* Tri d'opérations : rubrique par rubrique dans l'ordre d'importance, puis par date. */
+  function parRubrique(st) {
+    var pos = {}; rubsOrdered(st).forEach(function (r, k) { pos[r.id] = k; });
+    return function (a, b) {
+      var pa = pos[a.rubriqueId], pb = pos[b.rubriqueId]; pa = pa === undefined ? 1e6 : pa; pb = pb === undefined ? 1e6 : pb;
+      return pa - pb || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    };
+  }
+
 
   var LISTE_ETAT = ['INSCRIPTION', 'ASSESSMENT', 'PROJET RENTABLE', 'AMENDES', 'OFFRANDES'];
   function debutEccl(iso) { var y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)); return (m >= 11 ? y : y - 1) + '-11-01'; }
@@ -64,7 +79,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 11, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 12, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -72,7 +87,7 @@ var Core = (function () {
     var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [] };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
-      st.rubriques.push({ id: 'r' + i, nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
+      st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
         libDepense: r[0] === 'Assessment' ? 'Assessment de la paroisse' : '', liste: LISTE_ETAT.indexOf(norm(r[0])) >= 0 ? 'etat' : 'pd',
         collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice' });
     });
@@ -217,6 +232,8 @@ var Core = (function () {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
+    // 12 : rubriques rangées par ordre d'importance (inscription, assessment, retraite spirituelle…)
+    if ((st.depV || 0) < 12) ordreImportance(st);
     st.depV = Math.max(st.depV || 0, DEPV);
     return st;
   }
@@ -466,8 +483,7 @@ var Core = (function () {
   function releveMembre(st, membreId, opts) {
     opts = opts || {};
     var m = membre(st, membreId), date = opts.date || today(), ex = exCourant(st);
-    var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { return o.membreId === m.id && o.sens === 'R'; })
-      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { return o.membreId === m.id && o.sens === 'R'; }).sort(parRubrique(st));
     var tot = 0, parR = {};
     ops.forEach(function (o) { tot += o.montant; parR[o.rubriqueId] = (parR[o.rubriqueId] || 0) + o.montant; });
     var blocks = entete(st);
@@ -476,7 +492,7 @@ var Core = (function () {
     blocks.push(P([T('Exercice ' + ex.libelle + ', situation au ' + longDate(date))], 'center'));
     blocks.push(gap(3));
     if (ops.length) {
-      blocks.push({ t: 'table', caption: 'Versements', widths: [0.2, 0.5, 0.3], align: ['center', 'left', 'right'], head: ['Date', 'Rubrique', 'Montant (XAF)'], body: ops.map(function (o) { var r = rub(st, o.rubriqueId); return [frDate(o.date), r ? r.nom : '', num(o.montant)]; }), foot: ['', 'Total', num(tot)] });
+      blocks.push({ t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: ops.map(function (o) { var r = rub(st, o.rubriqueId); return [r ? r.nom : '', frDate(o.date), num(o.montant)]; }), foot: ['Total', '', num(tot)] });
       blocks.push(gap(2));
       blocks.push(P([T('Récapitulatif par rubrique', { b: true, u: true })]));
       blocks.push({ t: 'bullets', items: rubsOrdered(st).filter(function (r) { return parR[r.id]; }).map(function (r) { return { level: 0, runs: [T(r.nom + ' : '), T(xaf(parR[r.id]), { b: true })] }; }) });
@@ -976,7 +992,7 @@ var Core = (function () {
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
     soldeCaisse: soldeCaisse, soldeMode: soldeMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
-    seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget,
+    seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,

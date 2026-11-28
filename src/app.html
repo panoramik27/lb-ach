@@ -272,7 +272,9 @@ nav button.on { color: var(--accent); }
   var S = null;
   try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) { S = null; }
   if (!S || !S.membres || !S.rubriques) S = C.emptyState();
-  C.migrate(S); C.majLots(S);
+  var depV0 = S.depV; C.migrate(S); C.majLots(S);
+  // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
+  if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   var VERSION = '/*VERSION*/', VERSION_DATE = '/*VERSION_DATE*/';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
@@ -451,7 +453,7 @@ nav button.on { color: var(--accent); }
   }
   function payFields(f) { var v = ui[f] || 'E'; return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
   function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; return o; }
-  function opRow(o) {
+  function opRow(o, vue) {
     if (o.sens === 'T') {
       var tl = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
       var ts = o.de === 'AR' ? 'Reçu en ' + (o.vers === 'OM' ? 'Orange Money' : 'espèces') : 'Mouvement entre espèces et Orange Money';
@@ -460,6 +462,9 @@ nav button.on { color: var(--accent); }
     if (o.lot) return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s">' + C.frDate(o.date) + ' · montant global' + (o.montant ? ', reste ' + E(C.num(o.montant)) + ' à détailler' : ', entièrement détaillé') + '</span></span><span class="amt in">+&nbsp;' + E(C.num(o.montantTotal)) + '</span></button>';
     var r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null;
     var who = m ? m.nom : (o.libelle || (o.sens === 'R' ? 'Collecte globale' : (r ? (r.libDepense || r.nom) : 'Dépense')));
+    // Fiche d'un adhérent : son nom est déjà en titre, la ligne porte la rubrique
+    if (vue === 'rub') return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(r ? r.nom : '?') + '</span><span class="s">' + C.frDate(o.date) + (o.mode === 'OM' ? ' · Orange Money' : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+      '<span class="amt in">+&nbsp;' + E(C.num(o.montant)) + '</span></button>';
     return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
       '<span class="amt ' + (o.sens === 'R' ? 'in' : 'out') + '">' + (o.sens === 'R' ? '+' : '−') + '&nbsp;' + E(C.num(o.montant)) + '</span></button>';
   }
@@ -744,10 +749,10 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
     if (id) {
-      var ops = S.operations.filter(function (o) { return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      var ops = S.operations.filter(function (o) { return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin; }).sort(C.parRubrique(S));
       var tot = ops.reduce(function (a, o) { return a + o.montant; }, 0), nAll = S.operations.filter(function (o) { return o.membreId === id; }).length;
       h += '<div class="sec-h"><h3>Versements ' + E(e.libelle) + '</h3><span class="amt">' + X(tot) + '</span></div>';
-      h += ops.length ? '<div class="list">' + ops.map(opRow).join('') + '</div>' : '<p class="empty">Aucun versement sur l\'exercice.</p>';
+      h += ops.length ? '<div class="list">' + ops.map(function (o) { return opRow(o, 'rub'); }).join('') + '</div>' : '<p class="empty">Aucun versement sur l\'exercice.</p>';
       h += '<h3>Relevé de l\'adhérent</h3>' + docBar('releve', id);
       var others = membresSorted().filter(function (x) { return x.id !== id; });
       h += '<details class="more"' + (ui.confirm && ui.confirm.indexOf(id) > 0 ? ' open' : '') + '><summary>Fusionner ou supprimer</summary><p class="muted">Fusionner reporte tous les versements de cette fiche sur l\'adhérent choisi, puis supprime cette fiche. Utile pour un doublon.</p>' +
@@ -1166,7 +1171,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (m.inscrits.indexOf(exId) < 0) m.inscrits.push(exId);
   }
   function checkDate(d) {
-    if (d < S.config.dateInitial) { toast('Date antérieure au solde de départ (' + C.frDate(S.config.dateInitial) + ') : impossible.'); return false; }
+    if (d < S.config.dateInitial) { toast('Date antérieure au solde de départ (' + C.frDate(S.config.dateInitial) + '). Pour saisir à cette date, reculez d\'abord la date dans Réglages, « Solde de départ ».'); return false; }
     return true;
   }
 

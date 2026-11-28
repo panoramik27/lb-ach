@@ -1270,7 +1270,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) { S = null; }
   if (!S || !S.membres || !S.rubriques) S = C.emptyState();
   C.migrate(S); C.majLots(S);
-  var VERSION = '20261128-b5169de', VERSION_DATE = '28/11/2026';
+  var VERSION = '20261128-774c572', VERSION_DATE = '28/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1429,13 +1429,13 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function payToggle(f) {
     if (ui.lotId && f !== 'payD') return '<p class="muted">Argent déjà reçu dans le montant global.</p>';
-    var v = ui[f] || 'E', h = '<div class="seg2 n3" role="group" aria-label="Où est l\'argent">' +
-      [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var dep = f === 'payD', v = ui[f] || 'E', h = (dep ? '<div class="fld"><span class="fl">Payée avec</span>' : '') + '<div class="seg2 n3" role="group" aria-label="' + (dep ? 'Payée avec' : 'Où est l\'argent') + '">' +
+      [['E', dep ? 'Mes espèces' : 'Espèces'], ['OM', 'Orange Money'], ['AR', dep ? 'Argent à recevoir' : 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' + (dep ? '</div>' : '');
     if (v === 'AR') {
       var dv = ui['det_' + f] || '';
       h += '<label class="fld"><span class="fl">Argent détenu par</span><input id="det-' + f + '" value="' + E(dv) + '" autocomplete="off" placeholder="Nom de la personne qui a reçu l\'argent"></label>' +
         '<div class="sugg" id="sg-det-' + f + '">' + nameSugg('det-' + f, dv) + '</div>' +
-        '<p class="muted">L\'opération compte dans les rapports et les listes, mais l\'argent n\'est pas encore entre vos mains. Vous enregistrerez sa remise depuis l\'écran Caisse.</p>';
+        '<p class="muted">' + (dep ? 'La dépense a été payée avec de l\'argent que cette personne garde pour la chapelle. Elle est déduite de ce qu\'elle doit vous remettre.' : 'L\'opération compte dans les rapports et les listes, mais l\'argent n\'est pas encore entre vos mains. Vous enregistrerez sa remise depuis l\'écran Caisse.') + '</p>';
     }
     return h;
   }
@@ -1980,7 +1980,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     document.querySelectorAll('nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === ui.tab); });
     $('#ex-chip').textContent = ex().libelle.replace(' (exemple)', '');
     if (mic.on) { if ($('#mic-btn')) micUi(); else micStop(); }
-    if (ui.tab === 'reglages') Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form] button[type="submit"]'), function (sb) { sb.classList.add('calm'); });
+    majBoutons();
     renderSheet();
   }
   function renderSheet() {
@@ -2386,11 +2386,25 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   });
   function selectPrompt() { var el = $('#prompt-txt'); if (!el) return; var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); toast('Texte sélectionné : copiez-le.'); }
 
-  function aEnregistrer(t) {
-    if (ui.tab !== 'reglages' || !t.closest) return;
-    var fm0 = t.closest('#view form[data-form]'), sb0 = fm0 && fm0.querySelector('button[type="submit"]');
-    if (sb0) sb0.classList.remove('calm');
+  /* Boutons d'enregistrement des écrans qui restent affichés après l'enregistrement :
+     vert clair tant qu'il n'y a rien à enregistrer, vert foncé dès qu'il y a quelque chose. */
+  function majBoutons() {
+    var val = function (q) { var el = $(q); return el ? String(el.value || '').trim() : ''; };
+    Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form]'), function (fm) {
+      var k = fm.dataset.form, sb = fm.querySelector('button[type="submit"]'), aFaire;
+      if (!sb || k === 'L') return;
+      if (ui.tab === 'reglages') aFaire = Array.prototype.some.call(fm.querySelectorAll('input, textarea'), function (el) { return el.type !== 'file' && el.value !== el.defaultValue; });
+      else if (k === 'D') aFaire = !!(val('#d-lib') || val('#d-mt'));
+      else if (k === 'R') aFaire = !!(ui.membreSel || val('#m-q') || (ui.amtTyped && val('#f-mt')));
+      else if (k === 'Lot') aFaire = !!val('#lot-mt');
+      else return;
+      sb.classList.toggle('calm', !aFaire);
+    });
+    var fo = $('#view [data-act="fe-ok"]');
+    if (fo) fo.classList.toggle('calm', !Array.prototype.some.call(document.querySelectorAll('#view .fe-mt'), function (el) { return amountIn(el.value) > 0; }));
   }
+  function aEnregistrer() { setTimeout(majBoutons, 0); }
+  document.addEventListener('click', aEnregistrer);
   document.addEventListener('input', function (ev) {
     var t = ev.target; aEnregistrer(t);
     if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }

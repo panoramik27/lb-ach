@@ -167,6 +167,19 @@ var Core = (function () {
     });
     return s;
   }
+  /* Lignes qui composent un solde (espèces, Orange Money, à recevoir) : le calcul de soldeMode, opération par opération. */
+  function detailMode(st, mode, dateIncl) {
+    var init = initMode(st, mode), rows = [], tot = init;
+    st.operations.forEach(function (o, i) {
+      if (!valid(st, o) || o.date > dateIncl) return;
+      var v = 0;
+      if (o.sens === 'T') { if (o.vers === mode) v += o.montant; if (o.de === mode) v -= o.montant; }
+      else if ((o.mode || 'E') === mode) v = sgn(o);
+      if (v) { rows.push({ o: o, v: v, i: i }); tot += v; }
+    });
+    rows.sort(function (a, b) { return a.o.date < b.o.date ? 1 : a.o.date > b.o.date ? -1 : b.i - a.i; });
+    return { init: init, rows: rows, total: tot };
+  }
   function valid(st, o) { return o.date >= st.config.dateInitial; }
 
   function soldeCaisse(st, dateIncl) {
@@ -991,7 +1004,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

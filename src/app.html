@@ -49,6 +49,8 @@ main { display: flex; flex-direction: column; gap: 14px; padding-block: 16px; }
 .kv { display: flex; justify-content: space-between; gap: 12px; }
 .kv > span:first-child { min-width: 0; }
 .kv.strong { font-weight: 700; }
+button.kv { width: 100%; margin: 0; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; align-items: center; }
+button.kv .amt::after { content: "›"; display: inline-block; margin-left: 8px; opacity: .7; font-size: 17px; line-height: 1; }
 
 .sec-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .muted { color: var(--muted); font-size: 13.5px; margin: 0; }
@@ -519,13 +521,14 @@ nav button.on { color: var(--accent); }
     if (!S.membres.length && !S.operations.length) h += '<div class="card"><h3>Bienvenue dans LB ACH</h3><p class="muted">La caisse est vide. Si vous avez une sauvegarde, restaurez-la depuis les réglages pour retrouver vos adhérents et vos opérations. Sinon, commencez par y indiquer le trésorier, le bureau et le solde de départ.</p><button class="btn primary wide" data-act="tab" data-tab="reglages">Ouvrir les réglages</button></div>';
     var sE = C.soldeMode(S, 'E', t), sOM = C.soldeMode(S, 'OM', t), ar = C.aRecevoir(S, t), sAR = ar.reduce(function (a, x) { return a + x.montant; }, 0);
     h += '<section class="solde"><div class="lbl">Solde en caisse</div><div class="big">' + X(caisse) + '</div>' +
-      '<div class="rows"><div class="kv"><span>En espèces</span><span class="amt">' + X(sE) + '</span></div><div class="kv"><span>Sur Orange Money</span><span class="amt">' + X(sOM) + '</span></div>' +
-      (sAR ? '<div class="kv"><span>À recevoir</span><span class="amt">' + X(sAR) + '</span></div>' : '') + '</div>';
+      '<div class="rows"><button type="button" class="kv" data-act="detail-mode" data-v="E"><span>En espèces</span><span class="amt">' + X(sE) + '</span></button><button type="button" class="kv" data-act="detail-mode" data-v="OM"><span>Sur Orange Money</span><span class="amt">' + X(sOM) + '</span></button>' +
+      (sAR ? '<button type="button" class="kv" data-act="detail-mode" data-v="AR"><span>À recevoir</span><span class="amt">' + X(sAR) + '</span></button>' : '') + '</div>';
     if (fa.length) {
       h += '<div class="rows">' + fa.map(function (x) { return '<div class="kv"><span>' + E(x.rub.nom) + '</span><span class="amt">' + X(x.solde) + '</span></div>'; }).join('') +
         '<div class="kv strong"><span>Solde disponible</span><span class="amt">' + X(caisse - somme) + '</span></div></div>';
     }
     h += '</section>';
+    if (sE < 0 || sOM < 0) h += '<div class="note">' + (sE < 0 ? 'Espèces' : 'Orange Money') + ' en dessous de zéro : soit vous avez avancé votre propre argent, soit des opérations sont enregistrées avec le mauvais « Où est l\'argent ». Touchez « ' + (sE < 0 ? 'En espèces' : 'Sur Orange Money') + ' » ci-dessus pour voir les lignes.</div>';
     var lc = S.controles[S.controles.length - 1];
     h += '<div class="card form"><div class="sec-h" style="margin:0"><h3>Contrôle de caisse</h3><button type="button" class="btn sm" data-act="new-tr">Retrait ou dépôt</button></div>' +
       '<p class="muted">Comparez l\'argent réel aux soldes de l\'application\u00a0: ' + X(sE) + ' en espèces, ' + X(sOM) + ' sur Orange Money pour la chapelle.</p>' +
@@ -954,6 +957,25 @@ nav button.on { color: var(--accent); }
   }
 
   /* ---------- Feuilles (op, séance) ---------- */
+  /* D'où vient un solde : les lignes qui composent les espèces, Orange Money ou l'argent à recevoir. */
+  function shDetail(mode) {
+    var d = C.detailMode(S, mode, C.today()), lab = mode === 'E' ? 'En espèces' : mode === 'OM' ? 'Sur Orange Money' : 'À recevoir';
+    var h = '<div class="panel-h"><h2>' + lab + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<p class="muted">Les lignes qui composent ce montant, de la plus récente à la plus ancienne. Touchez une ligne pour la corriger.</p>' +
+      '<div class="sec-h"><h3>' + d.rows.length + ' ligne' + (d.rows.length > 1 ? 's' : '') + '</h3><span class="amt">' + X(d.total) + '</span></div>';
+    if (d.init) h += '<p class="kv"><span>Solde de départ au ' + C.frDate(S.config.dateInitial) + '</span><span class="amt">' + X(d.init) + '</span></p>';
+    if (!d.rows.length) return h + '<p class="empty">Aucune opération.</p>';
+    return h + '<div class="list">' + d.rows.map(function (x) {
+      var o = x.o, r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null, t, s = C.frDate(o.date);
+      if (o.sens === 'T') t = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
+      else if (o.lot) { t = o.libelle || 'Montant global'; s += ' · reste à détailler'; }
+      else if (o.sens === 'D') { t = o.libelle || (r ? (r.libDepense || r.nom) : 'Dépense'); s += ' · dépense' + (r ? ' · ' + r.nom : ''); }
+      else { t = m ? m.nom : 'Collecte globale'; s += ' · ' + (r ? r.nom : '?'); }
+      if (o.mode === 'AR' && o.sens !== 'T') s += ' · détenu par ' + (o.det || '?');
+      return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(t) + '</span><span class="s">' + E(s) + '</span></span>' +
+        '<span class="amt ' + (x.v > 0 ? 'in' : 'out') + '">' + (x.v > 0 ? '+' : '−') + '&nbsp;' + E(C.num(Math.abs(x.v))) + '</span></button>';
+    }).join('') + '</div>';
+  }
   function shRemise(det, id) {
     var o = id ? S.operations.filter(function (x) { return x.id === id; })[0] : null;
     det = o ? o.det : det;
@@ -1020,7 +1042,7 @@ nav button.on { color: var(--accent); }
   function renderSheet() {
     var sh = $('#sh');
     if (!ui.sheet) { sh.hidden = true; majBoutons(); return; }
-    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : shSeance(s.id);
+    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : s.type === 'dm' ? shDetail(s.id) : shSeance(s.id);
     $('#sh-in').innerHTML = html; repere($('#sh-in')); sh.classList.toggle('top', s.type === 'file'); sh.hidden = false; majBoutons();
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
@@ -1038,7 +1060,7 @@ nav button.on { color: var(--accent); }
       (af ? '<h3>Objectifs des collectes</h3><p class="muted">Fonds affectés, comme l\'Opération construction. Ils ont leur propre objectif et ne sont pas comptés dans le budget de la chapelle.</p><div class="list fe-list">' + af + '</div>' : '') +
       '<button class="btn primary wide" type="submit">Enregistrer le budget</button></form>';
   }
-  function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; ui.sheet = null; ui.confirm = null; renderSheet(); }
+  function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; var back = ui.sheet && ui.sheet.retour; ui.sheet = back ? { type: back.type, id: back.id } : null; ui.confirm = null; renderSheet(); }
   function commit(msg) { save(); render(); if (msg) toast(msg); }
 
   /* ---------- Dictée intégrée (reconnaissance vocale du navigateur, en français) ---------- */
@@ -1271,7 +1293,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       ui.imp = null; ui.impTxt = ''; ui.impRub = null; resetPay('payL');
       commit((n || !nDep ? n + ' contribution' + (n > 1 ? 's' : '') : '') + (n && nDep ? ' et ' : '') + (nDep ? nDep + ' dépense' + (nDep > 1 ? 's' : '') : '') + ' enregistrée' + (n + nDep > 1 ? 's' : '') + '.' + lb); return;
     }
-    if (a === 'edit-op') { openSheet('op', id); return; }
+    if (a === 'edit-op') { var ret = ui.sheet && ui.sheet.type === 'dm' ? { type: 'dm', id: ui.sheet.id } : null; openSheet('op', id); if (ret) ui.sheet.retour = ret; return; }
+    if (a === 'detail-mode') { openSheet('dm', b.dataset.v); return; }
     if (a === 'del-op') {
       if (ui.confirm !== 'op:' + id) { ui.confirm = 'op:' + id; renderSheet(); return; }
       S.operations = S.operations.filter(function (o) { return o.id !== id; });

@@ -1,0 +1,7 @@
+Bibliothèques incluses dans LB ACH, distribuées sous leurs licences d'origine.
+
+jsPDF 2.5.2 — licence MIT — https://github.com/parallax/jsPDF
+jsPDF-AutoTable 3.8.4 — licence MIT — https://github.com/simonbengtsson/jsPDF-AutoTable
+docx 9.0.2 — licence MIT — https://github.com/dolanmiu/docx
+Police Inter — SIL Open Font License 1.1 — https://github.com/rsms/inter
+Police Manrope — SIL Open Font License 1.1 — https://github.com/sharanda/manrope

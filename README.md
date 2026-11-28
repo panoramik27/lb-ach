@@ -17,20 +17,18 @@ Les données saisies (adhérents, contributions, dépenses) restent **sur le té
 | --- | --- |
 | `src/` | Le programme : `app.html` (écrans), `core.js` (calculs et documents), gabarits de la page et du fonctionnement hors connexion |
 | `static/` | Icônes, polices, bibliothèques PDF et Word, manifeste d'installation |
-| `docs/` | L'application assemblée, servie par GitHub Pages. Ne pas modifier à la main |
+| `docs/` | L'application assemblée, copiée telle quelle sur la branche `gh-pages`. Ne pas modifier à la main |
 | `build.py` | Assemble `src/` et `static/` dans `docs/` |
+| `publier.sh` | Assemble et met en ligne une nouvelle version |
 | `tools/` | Outil de dessin des icônes |
 
 ## Publier une nouvelle version
 
 ```
-python3 build.py
-git add -A
-git commit -m "Description du changement"
-git push
+./publier.sh "Description du changement"
 ```
 
-GitHub Pages sert le dossier `docs/` de la branche `main`. À l'ouverture suivante, les téléphones affichent « Nouvelle version disponible ».
+Le script assemble l'application, enregistre le changement, envoie le code sur la branche `main` et le contenu de `docs/` sur la branche `gh-pages`, que GitHub Pages sert à l'adresse https://panoramik27.github.io/lb-ach/. À l'ouverture suivante, les téléphones affichent « Nouvelle version disponible ».
 
 Chaque assemblage calcule un numéro de version à partir du contenu. Les données déjà saisies sur les téléphones ne sont pas touchées par une mise à jour.
 

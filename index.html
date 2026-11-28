@@ -110,6 +110,7 @@ input.fe-mt { height: 40px; }
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.ghost { background: transparent; }
+.btn.multi { white-space: normal; padding: 10px 16px; line-height: 1.25; text-align: center; }
 .btn.primary.calm { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .btn.danger { color: var(--out); border-color: currentColor; }
 .btn.wide { width: 100%; }
@@ -1145,8 +1146,15 @@ var Core = (function () {
       membreId: glob ? '' : (fm && fm.m ? fm.m.id : (nom && montant ? 'nouveau' : 'ignorer')), douteux: !!(fm && fm.douteux), sugg: fm ? fm.sugg : []
     };
   }
+  /* Dépense dictée ou collée : « dépense transport du pasteur 10 000 ». Imputée à une rubrique si le motif la nomme, sinon au fonctionnement. */
+  function depenseSegment(st, texte, montant, brut) {
+    var words = String(texte || '').replace(/[;:=,.!?()«»"]+/g, ' ').split(/\s+/).filter(Boolean);
+    while (words.length && /^(?:de|du|des|d'|pour|le|la|les|l')$/i.test(words[0])) words.shift();
+    var fr = words.length ? trouveRubrique(st, words.map(norm)) : null, lib = words.join(' ');
+    return { brut: brut, sens: 'D', nom: '', libelle: lib.charAt(0).toUpperCase() + lib.slice(1), montant: montant, rubriqueId: fr ? fr.r.id : '', rubDefaut: false, glob: false, membreId: '', douteux: false };
+  }
   function parseSaisie(st, texte, defRub) {
-    var out = [], cur = defRub, TITRE = /\b(contributions?|cotisations?|liste|montants?|fcfa|cfa)\b/i;
+    var out = [], cur = defRub, secD = false, TITRE = /\b(contributions?|cotisations?|liste|montants?|fcfa|cfa)\b/i;
     out.totalAnnonce = 0; out.entete = ''; out.rubEntete = '';
     var t0 = (texte || '').replace(/(\d[\d .,  ]*\d|\d)\s*mille\b/gi, function (a, n) { return String(Number(n.replace(/[^\d]/g, '')) * 1000); });
     motsEnChiffres(t0).split(/\n+/).forEach(function (ligne) {
@@ -1154,11 +1162,13 @@ var Core = (function () {
       var incertain = /\d\s*(?:\(\s*\?\s*\)|\?)\s*$/.test(ligne), n0 = out.length;
       if (incertain) ligne = ligne.replace(/\s*(?:\(\s*\?\s*\)|\?)\s*$/, '');
       if (/^\s*(?:sous[\s-]?)?(?:montant\s+)?total\b/i.test(ligne)) {
-        var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
+        var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm && !secD && !/d[ée]pense/i.test(ligne)) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
         return;
       }
       AMT.lastIndex = 0; var aMontant = AMT.test(ligne); AMT.lastIndex = 0;
       if (!aMontant && /[A-Za-zÀ-ÿ]{2,}/.test(ligne)) {
+        if (/^\s*(?:les\s+)?d[ée]penses?\s*:?\s*$/i.test(ligne)) { secD = true; return; }   // titre de section : les lignes suivantes sont des dépenses
+        secD = false;
         var tk = ligne.replace(/[;:=,.!?()«»"'’]+/g, ' ').split(/\s+/).filter(Boolean).map(norm);
         var fr = trouveRubrique(st, tk);
         if (fr && (TITRE.test(ligne) || !out.length)) { cur = fr.r.id; out.rubEntete = fr.r.id; if (!out.entete) out.entete = ligne.trim(); return; }
@@ -1171,6 +1181,8 @@ var Core = (function () {
         last = AMT.lastIndex;
         var tail = ligne.slice(last).match(/^\s*(?:f\s*cfa|fcfa|cfa|francs?|xaf|f)\b\.?/i);
         if (tail) { brut += tail[0]; last += tail[0].length; AMT.lastIndex = last; }
+        var dm = head.match(/^[\s,;.]*(?:et\s+)?(?:une\s+)?d[ée]penses?(?![A-Za-zÀ-ÿ])[\s:;,.-]*/i);
+        if ((dm || secD) && (dm || /[A-Za-zÀ-ÿ]/.test(head))) { out.push(depenseSegment(st, dm ? head.slice(dm[0].length) : head, val, brut.replace(/^et\s+/i, ''))); continue; }
         if (!/[A-Za-zÀ-ÿ]/.test(head) && out.length && !out[out.length - 1].montant) { out[out.length - 1].montant = val; out[out.length - 1].brut += ' ' + m[0]; continue; }
         if (!/[A-Za-zÀ-ÿ]/.test(head)) {
           if (/\?/.test(head)) out.push({ brut: brut, nom: '', montant: val, rubriqueId: cur || '', rubDefaut: true, glob: false, membreId: 'ignorer', douteux: true });
@@ -1178,8 +1190,12 @@ var Core = (function () {
         }
         out.push(analyseSegment(st, head.replace(/^\s*et\s+/i, ''), val, cur, brut.replace(/^et\s+/i, '')));
       }
-      var rest = ligne.slice(last);
-      if (/[A-Za-zÀ-ÿ]{2,}/.test(rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ''))) {
+      var rest = ligne.slice(last), pvD = out.length > n0 ? out[out.length - 1] : null;
+      if (pvD && pvD.sens === 'D') {   // « dépense 10 000 transport du pasteur » : le motif suit le montant
+        var md = depenseSegment(st, rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ' '), 0, '');
+        if (md.libelle && !pvD.libelle) { pvD.libelle = md.libelle; pvD.rubriqueId = md.rubriqueId; pvD.brut += ' ' + rest.trim(); }
+      }
+      else if (/[A-Za-zÀ-ÿ]{2,}/.test(rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ''))) {
         var sg = analyseSegment(st, rest, 0, cur, rest.replace(/^[\s,;.]+/, '').trim()), pv = out[out.length - 1];
         if (!sg.nom && !sg.rubDefaut && pv && pv.rubDefaut && pv.montant) { pv.rubriqueId = sg.rubriqueId; pv.rubDefaut = false; pv.glob = sg.glob; pv.brut += ' ' + sg.brut; }
         else if (sg.montant) out.push(sg);
@@ -1270,7 +1286,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) { S = null; }
   if (!S || !S.membres || !S.rubriques) S = C.emptyState();
   C.migrate(S); C.majLots(S);
-  var VERSION = '20261128-774c572', VERSION_DATE = '28/11/2026';
+  var VERSION = '20261128-44c0715', VERSION_DATE = '28/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1287,7 +1303,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       '6. Si un nom ou un montant est difficile à lire, écris ta meilleure lecture et termine la ligne par un point d\'interrogation.',
       '7. Si un total général est écrit sur la feuille, termine par une ligne : TOTAL montant. Recopie le total écrit, ne le calcule pas.',
       '8. Si toute la feuille concerne une seule collecte dont le titre est écrit en haut, recopie ce titre seul sur la première ligne. Sinon, n\'écris aucun titre.',
-      '9. Réponds uniquement par ces lignes : pas de numérotation, pas de tableau, pas de commentaire.'
+      '9. Si la feuille mentionne une dépense, écris-la sur sa propre ligne : Dépense motif montant. Exemple : Dépense transport du pasteur 10000',
+      '10. Réponds uniquement par ces lignes : pas de numérotation, pas de tableau, pas de commentaire.'
     ];
     if (S.membres.length) L.push('', 'Liste des adhérents. Quand tu reconnais une personne, écris son nom exactement comme ici, même s\'il est abrégé ou écrit autrement sur la feuille. Si elle n\'y figure pas, écris son nom tel que tu le lis :', membresSorted().map(function (m) { return m.nom; }).join(' ; ') + '.');
     return L.join('\n');
@@ -1644,7 +1661,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function fL() {
     var h = '<form class="card form" data-form="L"><h3>Dicter ou coller</h3>' +
-      '<p class="muted">' + (micDispo() ? 'Touchez « Dicter » et parlez, ou collez une liste reçue sur WhatsApp.' : 'Touchez la zone de texte puis le micro du clavier, ou collez une liste reçue sur WhatsApp.') + ' Pour chaque personne : le nom, la rubrique, le montant. Par exemple : « Nom Prénom assessment 15 000 ».</p>' +
+      '<p class="muted">' + (micDispo() ? 'Touchez « Dicter » et parlez, ou collez une liste reçue sur WhatsApp.' : 'Touchez la zone de texte puis le micro du clavier, ou collez une liste reçue sur WhatsApp.') + ' Pour chaque personne : le nom, la rubrique, le montant. Par exemple : « Nom Prénom assessment 15 000 ». Pour une dépense : le mot « dépense », le motif, le montant. Par exemple : « dépense transport du pasteur 10 000 ».</p>' +
       '<div class="grid2"><label>Date<input type="date" id="l-date" value="' + ui.impDate + '"></label><label>Rubrique par défaut' + pickBtn('impRub') + '</label></div>' + backNote(ui.impDate) +
       payToggle('payL') + (micDispo() ? '<button type="button" class="btn mic" id="mic-btn" data-act="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Dicter</span></button><p class="muted" id="mic-st" hidden></p>' : '') +
       '<textarea id="l-txt" rows="5" placeholder="Nom Prénom assessment 15 000…">' + E(ui.impTxt) + '</textarea>' +
@@ -1654,7 +1671,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     return h;
   }
   function importCard() {
-    var tot = 0, n = 0;
+    var tot = 0, n = 0, totD = 0, nD = 0;
     var h = '<div class="card"><h3>Contrôler et valider</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant la validation.</p>';
     if (ui.imp.entete && !ui.imp.rubEntete && ui.imp.some(function (r) { return r.rubDefaut; })) {
       var tn = ui.imp.entete.replace(/\(.*?\)/g, ' ').replace(/\b(contributions?|cotisations?|liste|montants?|en|fcfa|cfa)\b/gi, ' ').replace(/[:;,.]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1662,6 +1679,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     } else if (ui.imp.rubEntete) h += '<p class="muted">Rubrique reprise du titre de la liste : <strong>' + E((C.rub(S, ui.imp.rubEntete) || {}).nom || '') + '</strong>.</p>';
     h += '<div class="imp">';
     ui.imp.forEach(function (r, i) {
+      if (r.sens === 'D') {
+        var onD = r.montant > 0; if (onD) { totD += r.montant; nD++; }
+        h += '<div class="imp-row' + (!onD ? ' off' : '') + '"><div class="brut">« ' + E(r.brut) + ' » <span class="pill late">Dépense</span>' + (r.verif ? '<span class="pill due">Lecture à vérifier</span>' : '') + '</div>' +
+          '<input data-imp="lib" data-i="' + i + '" value="' + E(r.libelle || '') + '" placeholder="Motif de la dépense" aria-label="Motif de la dépense" autocomplete="off">' +
+          pickField('imp-r-' + i, 'imp', r.rubriqueId || '', null, ' data-imp="r" data-i="' + i + '"', 'Imputer à') +
+          '<input data-imp="mt" data-i="' + i + '" inputmode="numeric" value="' + (r.montant || '') + '" placeholder="Montant" aria-label="Montant"></div>';
+        return;
+      }
       var on = (r.glob || (r.membreId && r.membreId !== 'ignorer')) && r.montant > 0; if (on) { tot += r.montant; n++; }
       var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.verif ? '<span class="pill due">Lecture à vérifier</span>' : '') + (r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
       h += '<div class="imp-row' + (!on ? ' off' : '') + '"><div class="brut">« ' + E(r.brut) + ' »' + (flags ? ' ' + flags : '') + '</div>' +
@@ -1673,7 +1698,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '</div>';
     var ta = ui.imp.totalAnnonce;
     if (ta) h += ta === tot ? '<p class="note ok">Total de la liste : ' + X(ta) + '. Il correspond aux lignes retenues.</p>' : '<p class="note">Total de la liste : ' + X(ta) + ', total des lignes retenues : ' + X(tot) + '. Écart de ' + X(Math.abs(ta - tot)) + ' : vérifiez les montants.</p>';
-    h += '<button class="btn primary wide" data-act="imp-ok"' + (n ? '' : ' disabled') + '>Enregistrer ' + n + ' contribution' + (n > 1 ? 's' : '') + ' · ' + X(tot) + '</button><button type="button" class="btn wide" data-act="imp-cancel">Annuler, ne rien enregistrer</button></div>';
+    if (nD) h += '<p class="muted">' + nD + ' dépense' + (nD > 1 ? 's' : '') + ' pour ' + X(totD) + '. Elles seront payées avec le même argent que celui choisi en haut de la liste.</p>';
+    h += '<button class="btn primary wide multi" data-act="imp-ok"' + (n || nD ? '' : ' disabled') + '>Enregistrer ' + (n || !nD ? n + ' contribution' + (n > 1 ? 's' : '') : '') + (n && nD ? ' et ' : '') + (nD ? nD + ' dépense' + (nD > 1 ? 's' : '') : '') + (n ? ' · ' + X(tot) : '') + '</button><button type="button" class="btn wide" data-act="imp-cancel">Annuler, ne rien enregistrer</button></div>';
     return h;
   }
 
@@ -2213,17 +2239,27 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'imp-ok') {
       if (!payOk('payL')) return;
-      var totImp = ui.imp.reduce(function (s0, r) { return s0 + ((r.montant > 0 && (r.glob || (r.membreId && r.membreId !== 'ignorer'))) ? r.montant : 0); }, 0);
+      var totImp = ui.imp.reduce(function (s0, r) { return s0 + ((r.sens !== 'D' && r.montant > 0 && (r.glob || (r.membreId && r.membreId !== 'ignorer'))) ? r.montant : 0); }, 0);
       if (!lotCheck(totImp)) return;
-      var n = 0;
+      if (!checkDate(ui.impDate)) return;
+      var sansMotif = ui.imp.filter(function (r) { return r.sens === 'D' && r.montant > 0 && !r.rubriqueId && !String(r.libelle || '').trim(); });
+      if (sansMotif.length) { toast('Indiquez le motif de chaque dépense.'); return; }
+      var n = 0, nDep = 0;
       ui.imp.forEach(function (r) {
+        if (r.sens === 'D') {
+          if (!(r.montant > 0)) return;
+          var lib = String(r.libelle || '').replace(/\s+/g, ' ').trim();
+          S.operations.push(withPay({ id: C.uid(), date: ui.impDate, sens: 'D', rubriqueId: r.rubriqueId || null, membreId: null, montant: r.montant, libelle: lib }, 'payL'));
+          nDep++; return;
+        }
         if (!(r.montant > 0) || (!r.glob && (!r.membreId || r.membreId === 'ignorer'))) return;
         var mid = r.glob ? null : r.membreId === 'nouveau' ? createMembre(r.nom, ui.impDate).id : r.membreId;
         var o = lotApply(withPay({ id: C.uid(), date: ui.impDate, sens: 'R', rubriqueId: r.rubriqueId || ui.impRub || ui.rubR, membreId: mid, montant: r.montant, libelle: '' }, 'payL'));
         S.operations.push(o); markInscription(o); n++;
       });
       var lb = ui.lotId ? lotAfter() : '';
-      ui.imp = null; ui.impTxt = ''; resetPay('payL'); commit(n + ' contribution' + (n > 1 ? 's' : '') + ' enregistrée' + (n > 1 ? 's' : '') + '.' + lb); return;
+      ui.imp = null; ui.impTxt = ''; resetPay('payL');
+      commit((n || !nDep ? n + ' contribution' + (n > 1 ? 's' : '') : '') + (n && nDep ? ' et ' : '') + (nDep ? nDep + ' dépense' + (nDep > 1 ? 's' : '') : '') + ' enregistrée' + (n + nDep > 1 ? 's' : '') + '.' + lb); return;
     }
     if (a === 'edit-op') { openSheet('op', id); return; }
     if (a === 'del-op') {
@@ -2429,6 +2465,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'q') { ui.q = t.value; $('#mlist').innerHTML = membresRows(); }
     else if (t.id === 'l-txt') { ui.impTxt = t.value; ui.impDone = false; var lg = $('#l-go'); if (lg) { lg.className = 'btn wide' + (t.value.trim() ? ' primary' : ''); lg.textContent = 'Analyser'; } }
     else if (t.dataset && t.dataset.imp === 'mt') { ui.imp[Number(t.dataset.i)].montant = amountIn(t.value); }
+    else if (t.dataset && t.dataset.imp === 'lib') { ui.imp[Number(t.dataset.i)].libelle = t.value; }
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target; aEnregistrer(t);
@@ -2453,7 +2490,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'c-ordre') { ui.etat.ordre = t.value; renderSheet(); }
     else if (t.id === 'r-rec' || t.id === 'r-mo') syncRapportText();
     else if (t.dataset && t.dataset.imp === 'm') { ui.imp[Number(t.dataset.i)].membreId = t.value; ui.imp[Number(t.dataset.i)].douteux = false; render(); }
-    else if (t.dataset && t.dataset.imp === 'r') { var ir = ui.imp[Number(t.dataset.i)], rr2 = C.rub(S, t.value); ir.rubriqueId = t.value; ir.rubDefaut = false; ir.glob = !!(rr2 && rr2.collecte === 'globale'); render(); }
+    else if (t.dataset && t.dataset.imp === 'r') { var ir = ui.imp[Number(t.dataset.i)], rr2 = C.rub(S, t.value); ir.rubriqueId = t.value; ir.rubDefaut = false; ir.glob = ir.sens !== 'D' && !!(rr2 && rr2.collecte === 'globale'); render(); }
     else if (t.id === 'fe-filtre') { ui.feFiltre = t.value; render(); }
     else if (t.dataset && t.dataset.imp === 'mt') { render(); }
     else if (t.id === 'restore' && t.files && t.files[0]) {

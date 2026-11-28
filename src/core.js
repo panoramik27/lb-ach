@@ -855,8 +855,15 @@ var Core = (function () {
       membreId: glob ? '' : (fm && fm.m ? fm.m.id : (nom && montant ? 'nouveau' : 'ignorer')), douteux: !!(fm && fm.douteux), sugg: fm ? fm.sugg : []
     };
   }
+  /* Dépense dictée ou collée : « dépense transport du pasteur 10 000 ». Imputée à une rubrique si le motif la nomme, sinon au fonctionnement. */
+  function depenseSegment(st, texte, montant, brut) {
+    var words = String(texte || '').replace(/[;:=,.!?()«»"]+/g, ' ').split(/\s+/).filter(Boolean);
+    while (words.length && /^(?:de|du|des|d'|pour|le|la|les|l')$/i.test(words[0])) words.shift();
+    var fr = words.length ? trouveRubrique(st, words.map(norm)) : null, lib = words.join(' ');
+    return { brut: brut, sens: 'D', nom: '', libelle: lib.charAt(0).toUpperCase() + lib.slice(1), montant: montant, rubriqueId: fr ? fr.r.id : '', rubDefaut: false, glob: false, membreId: '', douteux: false };
+  }
   function parseSaisie(st, texte, defRub) {
-    var out = [], cur = defRub, TITRE = /\b(contributions?|cotisations?|liste|montants?|fcfa|cfa)\b/i;
+    var out = [], cur = defRub, secD = false, TITRE = /\b(contributions?|cotisations?|liste|montants?|fcfa|cfa)\b/i;
     out.totalAnnonce = 0; out.entete = ''; out.rubEntete = '';
     var t0 = (texte || '').replace(/(\d[\d .,  ]*\d|\d)\s*mille\b/gi, function (a, n) { return String(Number(n.replace(/[^\d]/g, '')) * 1000); });
     motsEnChiffres(t0).split(/\n+/).forEach(function (ligne) {
@@ -864,11 +871,13 @@ var Core = (function () {
       var incertain = /\d\s*(?:\(\s*\?\s*\)|\?)\s*$/.test(ligne), n0 = out.length;
       if (incertain) ligne = ligne.replace(/\s*(?:\(\s*\?\s*\)|\?)\s*$/, '');
       if (/^\s*(?:sous[\s-]?)?(?:montant\s+)?total\b/i.test(ligne)) {
-        var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
+        var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm && !secD && !/d[ée]pense/i.test(ligne)) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
         return;
       }
       AMT.lastIndex = 0; var aMontant = AMT.test(ligne); AMT.lastIndex = 0;
       if (!aMontant && /[A-Za-zÀ-ÿ]{2,}/.test(ligne)) {
+        if (/^\s*(?:les\s+)?d[ée]penses?\s*:?\s*$/i.test(ligne)) { secD = true; return; }   // titre de section : les lignes suivantes sont des dépenses
+        secD = false;
         var tk = ligne.replace(/[;:=,.!?()«»"'’]+/g, ' ').split(/\s+/).filter(Boolean).map(norm);
         var fr = trouveRubrique(st, tk);
         if (fr && (TITRE.test(ligne) || !out.length)) { cur = fr.r.id; out.rubEntete = fr.r.id; if (!out.entete) out.entete = ligne.trim(); return; }
@@ -881,6 +890,8 @@ var Core = (function () {
         last = AMT.lastIndex;
         var tail = ligne.slice(last).match(/^\s*(?:f\s*cfa|fcfa|cfa|francs?|xaf|f)\b\.?/i);
         if (tail) { brut += tail[0]; last += tail[0].length; AMT.lastIndex = last; }
+        var dm = head.match(/^[\s,;.]*(?:et\s+)?(?:une\s+)?d[ée]penses?(?![A-Za-zÀ-ÿ])[\s:;,.-]*/i);
+        if ((dm || secD) && (dm || /[A-Za-zÀ-ÿ]/.test(head))) { out.push(depenseSegment(st, dm ? head.slice(dm[0].length) : head, val, brut.replace(/^et\s+/i, ''))); continue; }
         if (!/[A-Za-zÀ-ÿ]/.test(head) && out.length && !out[out.length - 1].montant) { out[out.length - 1].montant = val; out[out.length - 1].brut += ' ' + m[0]; continue; }
         if (!/[A-Za-zÀ-ÿ]/.test(head)) {
           if (/\?/.test(head)) out.push({ brut: brut, nom: '', montant: val, rubriqueId: cur || '', rubDefaut: true, glob: false, membreId: 'ignorer', douteux: true });
@@ -888,8 +899,12 @@ var Core = (function () {
         }
         out.push(analyseSegment(st, head.replace(/^\s*et\s+/i, ''), val, cur, brut.replace(/^et\s+/i, '')));
       }
-      var rest = ligne.slice(last);
-      if (/[A-Za-zÀ-ÿ]{2,}/.test(rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ''))) {
+      var rest = ligne.slice(last), pvD = out.length > n0 ? out[out.length - 1] : null;
+      if (pvD && pvD.sens === 'D') {   // « dépense 10 000 transport du pasteur » : le motif suit le montant
+        var md = depenseSegment(st, rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ' '), 0, '');
+        if (md.libelle && !pvD.libelle) { pvD.libelle = md.libelle; pvD.rubriqueId = md.rubriqueId; pvD.brut += ' ' + rest.trim(); }
+      }
+      else if (/[A-Za-zÀ-ÿ]{2,}/.test(rest.replace(/\b(?:f\s*cfa|fcfa|cfa|francs?|xaf)\b/gi, ''))) {
         var sg = analyseSegment(st, rest, 0, cur, rest.replace(/^[\s,;.]+/, '').trim()), pv = out[out.length - 1];
         if (!sg.nom && !sg.rubDefaut && pv && pv.rubDefaut && pv.montant) { pv.rubriqueId = sg.rubriqueId; pv.rubDefaut = false; pv.glob = sg.glob; pv.brut += ' ' + sg.brut; }
         else if (sg.montant) out.push(sg);

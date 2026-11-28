@@ -165,6 +165,7 @@ details.more.card summary { padding-block: 0; }
 .sg.anon { color: var(--muted); }
 .chip-sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--accent-soft); border-radius: 10px; padding: 8px 8px 8px 12px; font-weight: 600; }
 .quote { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.quote.prompt { max-height: 230px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
 .imp { display: flex; flex-direction: column; gap: 10px; }
 .imp-row { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .imp-row.off { opacity: .5; }
@@ -273,7 +274,26 @@ nav button.on { color: var(--accent); }
   C.migrate(S); C.majLots(S);
   var VERSION = '/*VERSION*/', VERSION_DATE = '/*VERSION_DATE*/';
 
-  var PROMPT = 'Lis cette liste manuscrite de cotisations. Rends une ligne par personne, sous la forme : NOM Prénom ; montant. Montants en chiffres, sans aucun commentaire. Si un nom ou un montant est illisible, mets ? à sa place.';
+  /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
+     pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
+  function promptPhoto() {
+    var rubs = openRubs(), glob = rubs.filter(function (r) { return r.collecte === 'globale'; }).map(function (r) { return r.nom; });
+    var L = [
+      'Voici la photo d\'une feuille manuscrite de contributions. Transcris-la pour que je la colle dans mon application de trésorerie, en suivant exactement ces règles.',
+      '',
+      '1. Écris une ligne par personne et par rubrique, sous la forme : NOM Prénom rubrique montant. Exemple : DUPONT Jean Assessment 5000',
+      '2. Si la feuille a plusieurs colonnes de montants, chaque colonne est une rubrique. Écris une ligne séparée pour chaque montant. N\'additionne jamais les montants d\'une même personne.',
+      '3. Pour la rubrique, utilise l\'un de ces noms exacts, même si l\'en-tête de la colonne est abrégé (« inscrip », « asses »…) : ' + rubs.map(function (r) { return r.nom; }).join(' ; ') + '.',
+      '4. Une somme sans nom de personne' + (glob.length ? ' (' + glob.join(', ') + ')' : '') + ' s\'écrit avec la rubrique et le montant seulement. Exemple : ' + (glob[0] || 'Offrandes') + ' 3500',
+      '5. Écris les montants en chiffres, sans espace ni devise. Ignore les lignes barrées, les sous-totaux et les calculs.',
+      '6. Si un nom ou un montant est difficile à lire, écris ta meilleure lecture et termine la ligne par un point d\'interrogation.',
+      '7. Si un total général est écrit sur la feuille, termine par une ligne : TOTAL montant. Recopie le total écrit, ne le calcule pas.',
+      '8. Si toute la feuille concerne une seule collecte dont le titre est écrit en haut, recopie ce titre seul sur la première ligne. Sinon, n\'écris aucun titre.',
+      '9. Réponds uniquement par ces lignes : pas de numérotation, pas de tableau, pas de commentaire.'
+    ];
+    if (S.membres.length) L.push('', 'Liste des adhérents. Quand tu reconnais une personne, écris son nom exactement comme ici, même s\'il est abrégé ou écrit autrement sur la feuille. Si elle n\'y figure pas, écris son nom tel que tu le lis :', membresSorted().map(function (m) { return m.nom; }).join(' ; ') + '.');
+    return L.join('\n');
+  }
   var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: 'E', payD: 'E', payL: 'E', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
     sheet: null, confirm: null, fusTarget: '', imp: null, impTxt: '', impDate: C.today(), impRub: null,
     etat: { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null }, restore: null };
@@ -631,21 +651,21 @@ nav button.on { color: var(--accent); }
       payToggle('payL') + (micDispo() ? '<button type="button" class="btn mic" id="mic-btn" data-act="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Dicter</span></button><p class="muted" id="mic-st" hidden></p>' : '') +
       '<textarea id="l-txt" rows="5" placeholder="Nom Prénom assessment 15 000…">' + E(ui.impTxt) + '</textarea>' +
       '<p class="muted">La rubrique par défaut vaut pour les personnes dont la rubrique n\'est pas dite.</p><button id="l-go" class="btn wide' + (ui.impTxt.trim() && !ui.impDone ? ' primary' : '') + '" type="submit">' + (ui.impDone ? 'Analyse faite' : 'Analyser') + '</button></form>';
-    h += '<details class="more card"><summary>Liste manuscrite en photo</summary><p class="muted">Envoyez la photo à Claude avec cette consigne, puis collez sa réponse dans la zone ci-dessus.</p><div class="quote" id="prompt-txt">' + E(PROMPT) + '</div><button class="btn sm" data-act="copy-prompt">Copier la consigne</button></details>';
+    h += '<details class="more card"><summary>Liste manuscrite en photo</summary><p class="muted">Envoyez la photo à Claude ou à une autre IA avec cette consigne, puis collez sa réponse dans la zone ci-dessus. La consigne contient vos rubriques et les noms de vos adhérents, pour que la réponse soit lue sans erreur.</p><div class="quote prompt" id="prompt-txt">' + E(promptPhoto()) + '</div><button class="btn sm" data-act="copy-prompt">Copier la consigne</button></details>';
     if (ui.imp) h += importCard();
     return h;
   }
   function importCard() {
     var tot = 0, n = 0;
     var h = '<div class="card"><h3>Contrôler et valider</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant la validation.</p>';
-    if (ui.imp.entete && !ui.imp.rubEntete) {
+    if (ui.imp.entete && !ui.imp.rubEntete && ui.imp.some(function (r) { return r.rubDefaut; })) {
       var tn = ui.imp.entete.replace(/\(.*?\)/g, ' ').replace(/\b(contributions?|cotisations?|liste|montants?|en|fcfa|cfa)\b/gi, ' ').replace(/[:;,.]+/g, ' ').replace(/\s+/g, ' ').trim();
       h += '<div class="note">La liste a pour titre « ' + E(ui.imp.entete) + ' », mais aucune rubrique ouverte ne correspond. Les lignes vont pour l\'instant à la rubrique par défaut.' + (tn ? ' <button type="button" class="link" data-act="rub-titre" data-v="' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + '">Créer la rubrique « ' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + ' »</button>' : '') + '</div>';
     } else if (ui.imp.rubEntete) h += '<p class="muted">Rubrique reprise du titre de la liste : <strong>' + E((C.rub(S, ui.imp.rubEntete) || {}).nom || '') + '</strong>.</p>';
     h += '<div class="imp">';
     ui.imp.forEach(function (r, i) {
       var on = (r.glob || (r.membreId && r.membreId !== 'ignorer')) && r.montant > 0; if (on) { tot += r.montant; n++; }
-      var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
+      var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.verif ? '<span class="pill due">Lecture à vérifier</span>' : '') + (r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
       h += '<div class="imp-row' + (!on ? ' off' : '') + '"><div class="brut">« ' + E(r.brut) + ' »' + (flags ? ' ' + flags : '') + '</div>' +
         (r.glob ? '<p class="muted" style="margin:0">Collecte globale, sans nom</p>' : pickField('imp-m-' + i, 'memImp', r.membreId, { nouveau: r.nom, sugg: r.sugg }, ' data-imp="m" data-i="' + i + '"') +
           ((r.douteux || r.membreId === 'nouveau' || r.membreId === 'ignorer') && r.sugg && r.sugg.length ? '<div class="sugg imp-sugg"><span class="s">Vouliez-vous dire :</span>' + r.sugg.map(function (id) { var mm = C.membre(S, id); return mm ? '<button type="button" class="sg' + (id === r.membreId ? ' on' : '') + '" data-act="imp-pick" data-i="' + i + '" data-id="' + id + '">' + E(mm.nom) + '</button>' : ''; }).join('') + '</div>' : '')) +
@@ -1190,7 +1210,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (a === 'create-m') { var m = createMembre(ui.mq, ui.date); ui.membreSel = m.id; ui.mq = ''; save(); render(); toast('Adhérent créé : ' + m.nom); return; }
     if (a === 'copy-prompt') {
       var done = function () { toast('Consigne copiée'); };
-      try { navigator.clipboard.writeText(PROMPT).then(done, function () { selectPrompt(); }); } catch (e) { selectPrompt(); }
+      try { navigator.clipboard.writeText(promptPhoto()).then(done, function () { selectPrompt(); }); } catch (e) { selectPrompt(); }
       return;
     }
     if (a === 'imp-ok') {

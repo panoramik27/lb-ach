@@ -860,7 +860,9 @@ var Core = (function () {
     out.totalAnnonce = 0; out.entete = ''; out.rubEntete = '';
     var t0 = (texte || '').replace(/(\d[\d .,  ]*\d|\d)\s*mille\b/gi, function (a, n) { return String(Number(n.replace(/[^\d]/g, '')) * 1000); });
     motsEnChiffres(t0).split(/\n+/).forEach(function (ligne) {
-      ligne = ligne.replace(/^\s*\d{1,2}\s*[.)-]\s+/, '');
+      ligne = ligne.replace(/^\s*\d{1,2}\s*[.)-]\s+/, '').replace(/^\s*[-•*]\s+/, '');
+      var incertain = /\d\s*(?:\(\s*\?\s*\)|\?)\s*$/.test(ligne), n0 = out.length;
+      if (incertain) ligne = ligne.replace(/\s*(?:\(\s*\?\s*\)|\?)\s*$/, '');
       if (/^\s*(?:sous[\s-]?)?(?:montant\s+)?total\b/i.test(ligne)) {
         var tm = ligne.match(/(\d{1,3}(?:[ .,  ]\d{3})+|\d+)/); if (tm) out.totalAnnonce += Number(tm[1].replace(/[^\d]/g, ''));
         return;
@@ -892,6 +894,7 @@ var Core = (function () {
         if (!sg.nom && !sg.rubDefaut && pv && pv.rubDefaut && pv.montant) { pv.rubriqueId = sg.rubriqueId; pv.rubDefaut = false; pv.glob = sg.glob; pv.brut += ' ' + sg.brut; }
         else if (sg.montant) out.push(sg);
       }
+      if (incertain) for (var q = n0; q < out.length; q++) out[q].verif = true;
     });
     if (out.rubEntete) out.forEach(function (r) { if (r.rubDefaut && r.rubriqueId === out.rubEntete) r.rubDefaut = false; });
     return out;

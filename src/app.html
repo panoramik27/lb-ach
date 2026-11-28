@@ -158,6 +158,10 @@ details.more.card summary { padding-block: 0; }
 .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .seg2 button { line-height: 1.2; padding: 4px 6px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
 .seg2 button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.oblig { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.picker.vide, .fld.vide .seg2 button { border-style: dashed; border-color: color-mix(in srgb, var(--warn-ink) 50%, var(--line)); }
+.picker.manque, .fld.manque .seg2 button, input.manque { border-style: solid; border-color: var(--out); }
+.fld.manque .fl { color: var(--out); }
 
 .sugg { display: flex; flex-wrap: wrap; gap: 6px; }
 .sugg:empty { display: none; }
@@ -298,7 +302,7 @@ nav button.on { color: var(--accent); }
     if (S.membres.length) L.push('', 'Liste des adhérents. Quand tu reconnais une personne, écris son nom exactement comme ici, même s\'il est abrégé ou écrit autrement sur la feuille. Si elle n\'y figure pas, écris son nom tel que tu le lis :', membresSorted().map(function (m) { return m.nom; }).join(' ; ') + '.');
     return L.join('\n');
   }
-  var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: 'E', payD: 'E', payL: 'E', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
+  var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: '', payD: '', payL: '', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
     sheet: null, confirm: null, fusTarget: '', imp: null, impTxt: '', impDate: C.today(), impRub: null,
     etat: { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null }, restore: null };
 
@@ -314,10 +318,11 @@ nav button.on { color: var(--accent); }
   function membresSorted() { return S.membres.slice().sort(C.byName); }
   function amountIn(v) { return Number(String(v || '').replace(/[^\d]/g, '')) || 0; }
   function X(n) { return E(C.xaf(n)); }
-  function byNom(n) { return S.rubriques.filter(function (r) { return C.norm(r.nom) === C.norm(n); })[0]; }
   function defaults() {
     var o = openRubs();
-    if (!ui.rubR || !C.rub(S, ui.rubR)) ui.rubR = (byNom('Assessment') || o[0] || {}).id;
+    // Aucune rubrique proposée d'office à la saisie : elle se choisit à chaque fois
+    if (ui.rubR && !C.rub(S, ui.rubR)) ui.rubR = null;
+    if (ui.impRub && !C.rub(S, ui.impRub)) ui.impRub = null;
     if (ui.rubD && !C.rub(S, ui.rubD)) ui.rubD = '';
     var ss = C.seancesSorted(S);
     if (!ui.etat.seance || !ss.some(function (s) { return s.id === ui.etat.seance; })) ui.etat.seance = ss.length ? ss[ss.length - 1].id : null;
@@ -331,7 +336,7 @@ nav button.on { color: var(--accent); }
   }
   var CARET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   function segCtl(id, val, opts, lab, cls) {
-    return '<div class="fld' + (cls ? ' ' + cls : '') + '">' + (lab ? '<span class="fl">' + lab + '</span>' : '') + '<input type="hidden" id="' + id + '" value="' + E(val) + '">' +
+    return '<div class="fld' + (cls ? ' ' + cls : '') + (val === '' ? ' vide' : '') + '">' + (lab ? '<span class="fl">' + lab + (val === '' ? OBLIG : '') + '</span>' : '') + '<input type="hidden" id="' + id + '" value="' + E(val) + '">' +
       '<div class="seg2' + (opts.length === 3 ? ' n3' : '') + (cls ? ' ' + cls : '') + '" role="group"' + (lab ? '' : ' aria-label="' + E(opts.map(function (o) { return o[1]; }).join(' ou ')) + '"') + '>' +
       opts.map(function (o) { return '<button type="button" class="' + (o[0] === val ? 'on' : '') + '" data-act="seg" data-for="' + id + '" data-v="' + o[0] + '">' + E(o[1]) + '</button>'; }).join('') + '</div></div>';
   }
@@ -389,10 +394,15 @@ nav button.on { color: var(--accent); }
     $('#pk-in').innerHTML = h; $('#pk').hidden = false; $('#pk .panel').scrollTop = 0;
   }
   function closePk() { ui.pk = null; $('#pk').hidden = true; }
-  function pickVal(t) { return t === 'rubR' ? ui.rubR : t === 'rubD' ? ui.rubD : t === 'impRub' ? (ui.impRub || ui.rubR) : ui.etat.rub; }
+  function pickVal(t) { return t === 'rubR' ? ui.rubR : t === 'rubD' ? ui.rubD : t === 'impRub' ? ui.impRub : ui.etat.rub; }
   function pickBtn(t) {
-    return '<button type="button" class="picker" data-act="pk-open-t" data-t="' + t + '"><span>' + E(pkLabel(PK_KIND[t], pickVal(t))) + '</span>' + CARET + '</button>';
+    var pv = pickVal(t);
+    return '<button type="button" class="picker' + (t === 'rubR' && !pv ? ' vide' : '') + '" data-act="pk-open-t" data-t="' + t + '"><span>' + E(t === 'impRub' && !pv ? 'Aucune' : pkLabel(PK_KIND[t], pv)) + '</span>' + CARET + '</button>';
   }
+  var OBLIG = '<span class="oblig">à préciser</span>';
+  function labRub() { return '<label><span>Rubrique' + (ui.rubR ? '' : OBLIG) + '</span>' + pickBtn('rubR') + '</label>'; }
+  /* Signale le champ obligatoire resté vide et l'amène à l'écran. */
+  function manque(el) { if (!el) return; el.classList.add('manque'); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
   function porteeOf(rid) { var r = C.rub(S, rid); return ui.etat.portee || (r && r.periode === 'duree' ? 'tout' : 'exercice'); }
   function natureOf(rid) { var r = C.rub(S, rid); if (r && r.liste === 'etat') return 'etat'; return ui.etat.nature || (r && r.ouverte === false ? 'definitive' : 'provisoire'); }
   function listeCtrls(rid) {
@@ -428,30 +438,36 @@ nav button.on { color: var(--accent); }
     }
     return list.map(function (d) { return '<button type="button" class="sg' + (C.norm(d.v) === n ? ' on' : '') + '" data-act="name-pick" data-for="' + fid + '" data-v="' + E(d.v) + '">' + E(d.lab) + '</button>'; }).join('');
   }
-  function resetPay(f) { ui[f] = 'E'; ui['det_' + f] = ''; }
+  function resetPay(f) { ui[f] = ''; ui['det_' + f] = ''; }
   function fonctionNom(nom) {
     var m = S.membres.filter(function (x) { return C.norm(x.nom) === C.norm(nom); })[0];
     return m ? C.fonctionDe(S, ex(), m.id) : '';
   }
   function payToggle(f) {
     if (ui.lotId && f !== 'payD') return '<p class="muted">Argent déjà reçu dans le montant global.</p>';
-    var dep = f === 'payD', v = ui[f] || 'E', h = (dep ? '<div class="fld"><span class="fl">Payée avec</span>' : '') + '<div class="seg2 n3" role="group" aria-label="' + (dep ? 'Payée avec' : 'Où est l\'argent') + '">' +
-      [['E', dep ? 'Mes espèces' : 'Espèces'], ['OM', 'Orange Money'], ['AR', dep ? 'Argent à recevoir' : 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' + (dep ? '</div>' : '');
+    var dep = f === 'payD', v = ui[f] || '', lab = dep ? 'Payée avec' : 'Où est l\'argent';
+    var h = '<div class="fld' + (v ? '' : ' vide') + '" data-pay="' + f + '"><span class="fl">' + lab + (v ? '' : OBLIG) + '</span><div class="seg2 n3" role="group" aria-label="' + lab + '">' +
+      [['E', dep ? 'Mes espèces' : 'Espèces'], ['OM', 'Orange Money'], ['AR', dep ? 'Argent à recevoir' : 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
     if (v === 'AR') {
       var dv = ui['det_' + f] || '';
-      h += '<label class="fld"><span class="fl">Argent détenu par</span><input id="det-' + f + '" value="' + E(dv) + '" autocomplete="off" placeholder="Nom de la personne qui a reçu l\'argent"></label>' +
+      h += '<label class="fld"><span class="fl">Argent détenu par<span class="oblig"' + (dv.trim() ? ' hidden' : '') + '>à préciser</span></span><input id="det-' + f + '" value="' + E(dv) + '" autocomplete="off" placeholder="Nom de la personne qui a reçu l\'argent"></label>' +
         '<div class="sugg" id="sg-det-' + f + '">' + nameSugg('det-' + f, dv) + '</div>' +
         '<p class="muted">' + (dep ? 'La dépense a été payée avec de l\'argent que cette personne garde pour la chapelle. Elle est déduite de ce qu\'elle doit vous remettre.' : 'L\'opération compte dans les rapports et les listes, mais l\'argent n\'est pas encore entre vos mains. Vous enregistrerez sa remise depuis l\'écran Caisse.') + '</p>';
     }
     return h;
   }
+  /* Rien ne s'enregistre sans dire où est l'argent, ni sans le nom de celui qui le détient quand il est à recevoir. */
   function payOk(f) {
     if (ui.lotId && f !== 'payD') return true;
-    if ((ui[f] || 'E') !== 'AR') return true;
-    if (!(ui['det_' + f] || '').trim()) { toast('Indiquez qui détient l\'argent.'); return false; }
+    if (!ui[f]) {
+      toast(f === 'payD' ? 'Précisez avec quel argent la dépense a été payée : vos espèces, Orange Money ou de l\'argent à recevoir.' : 'Précisez où est l\'argent : Espèces, Orange Money ou À recevoir.');
+      manque(document.querySelector('[data-pay="' + f + '"]')); return false;
+    }
+    if (ui[f] !== 'AR') return true;
+    if (!(ui['det_' + f] || '').trim()) { toast('Indiquez qui détient l\'argent.'); manque($('#det-' + f)); return false; }
     return true;
   }
-  function payFields(f) { var v = ui[f] || 'E'; return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
+  function payFields(f) { var l = lotCtx(), v = ui[f] || (l ? l.mode : 'E'); return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
   function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; return o; }
   function opRow(o, vue) {
     if (o.sens === 'T') {
@@ -554,7 +570,7 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Date<input type="date" id="lot-date" value="' + ui.date + '"></label><label>Montant reçu (XAF)<input id="lot-mt" inputmode="numeric" autocomplete="off" placeholder="0"></label></div>' +
       '<label>Objet<input id="lot-lib" value="Résultats de la mensuelle" autocomplete="off"></label>' +
       '<label>Remis par (facultatif)<input id="lot-det" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-lot-det">' + nameSugg('lot-det', '') + '</div>' +
-      segCtl('lot-mode', 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
+      segCtl('lot-mode', '', [['E', 'En espèces'], ['OM', 'Par Orange Money']], 'Reçu comment') +
       '<button class="btn primary wide" type="submit">Enregistrer le montant reçu</button></form>';
   }
   function lotCtx() { return ui.lotId ? S.operations.filter(function (o) { return o.id === ui.lotId; })[0] : null; }
@@ -571,8 +587,8 @@ nav button.on { color: var(--accent); }
   }
   function fFeuille() {
     var r = C.rub(S, ui.rubR), e = ex();
-    var h = '<div class="card form"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label><label>Rubrique' + pickBtn('rubR') + '</label></div>' + backNote(ui.date) + payToggle('payR');
-    if (!r) return h + '</div>';
+    var h = '<div class="card form"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label>' + labRub() + '</div>' + backNote(ui.date) + payToggle('payR');
+    if (!r) return h + '<p class="note">Choisissez la rubrique pour afficher la liste des adhérents.</p></div>';
     if (r.collecte === 'globale') return h + '<p class="note">Cette rubrique se saisit en un seul montant : utilisez « Un adhérent ».</p></div>';
     var insc = C.norm(r.nom).indexOf('INSCRIPTION') >= 0, filt = ui.feFiltre || (insc ? 'tous' : 'inscrits');
     h += segCtl('fe-filtre', filt, [['inscrits', 'Inscrits'], ['tous', 'Tous les adhérents']]) + '</div>';
@@ -607,7 +623,7 @@ nav button.on { color: var(--accent); }
   }
   function fR() {
     var m = ui.membreSel ? C.membre(S, ui.membreSel) : null;
-    var h = '<form class="card form" data-form="R"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label><label>Rubrique' + pickBtn('rubR') + '</label></div>' + backNote(ui.date);
+    var h = '<form class="card form" data-form="R"><div class="grid2"><label>Date<input type="date" id="f-date" value="' + ui.date + '" required></label>' + labRub() + '</div>' + backNote(ui.date);
     var rg = C.rub(S, ui.rubR), glob = rg && rg.collecte === 'globale';
     if (glob) h += '<p class="note">Collecte globale : saisissez le montant total recueilli, sans nom.</p>';
     else h += '<label for="m-q">Adhérent</label>';
@@ -618,10 +634,10 @@ nav button.on { color: var(--accent); }
     h += '<label>Montant (XAF)<input id="f-mt" inputmode="numeric" autocomplete="off" placeholder="0" value="' + E(ui.amt || dflt) + '"></label>' + payToggle('payR');
     h += '<button class="btn primary wide" type="submit">Enregistrer l\'encaissement</button></form>';
     var r = C.rub(S, ui.rubR);
-    var list = S.operations.filter(function (o) { return o.sens === 'R' && o.date === ui.date && o.rubriqueId === ui.rubR; });
+    var list = S.operations.filter(function (o) { return o.sens === 'R' && !o.lot && o.date === ui.date && (!r || o.rubriqueId === r.id); });
     var tot = list.reduce(function (a, o) { return a + o.montant; }, 0);
-    h += '<div class="sec-h"><h2>' + E(r ? r.nom : '') + ' du ' + C.frDate(ui.date) + '</h2><span class="amt">' + X(tot) + '</span></div>';
-    h += list.length ? '<div class="list">' + list.slice().reverse().map(opRow).join('') + '</div>' : '<p class="empty">Aucun encaissement pour cette rubrique à cette date.</p>';
+    h += '<div class="sec-h"><h2>' + E(r ? r.nom : 'Encaissements') + ' du ' + C.frDate(ui.date) + '</h2><span class="amt">' + X(tot) + '</span></div>';
+    h += list.length ? '<div class="list">' + list.slice().reverse().map(opRow).join('') + '</div>' : '<p class="empty">' + (r ? 'Aucun encaissement pour cette rubrique à cette date.' : 'Aucun encaissement à cette date.') + '</p>';
     return h;
   }
   function impOptions(sel) {
@@ -657,7 +673,7 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Date<input type="date" id="l-date" value="' + ui.impDate + '"></label><label>Rubrique par défaut' + pickBtn('impRub') + '</label></div>' + backNote(ui.impDate) +
       payToggle('payL') + (micDispo() ? '<button type="button" class="btn mic" id="mic-btn" data-act="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Dicter</span></button><p class="muted" id="mic-st" hidden></p>' : '') +
       '<textarea id="l-txt" rows="5" placeholder="Nom Prénom assessment 15 000…">' + E(ui.impTxt) + '</textarea>' +
-      '<p class="muted">La rubrique par défaut vaut pour les personnes dont la rubrique n\'est pas dite.</p><button id="l-go" class="btn wide' + (ui.impTxt.trim() && !ui.impDone ? ' primary' : '') + '" type="submit">' + (ui.impDone ? 'Analyse faite' : 'Analyser') + '</button></form>';
+      '<p class="muted">La rubrique par défaut vaut pour les personnes dont la rubrique n\'est pas dite. Sans elle, vous choisirez la rubrique de ces lignes au contrôle.</p><button id="l-go" class="btn wide' + (ui.impTxt.trim() && !ui.impDone ? ' primary' : '') + '" type="submit">' + (ui.impDone ? 'Analyse faite' : 'Analyser') + '</button></form>';
     h += '<details class="more card"><summary>Liste manuscrite en photo</summary><p class="muted">Envoyez la photo à Claude ou à une autre IA avec cette consigne, puis collez sa réponse dans la zone ci-dessus. La consigne contient vos rubriques et les noms de vos adhérents, pour que la réponse soit lue sans erreur.</p><div class="quote prompt" id="prompt-txt">' + E(promptPhoto()) + '</div><button class="btn sm" data-act="copy-prompt">Copier la consigne</button></details>';
     if (ui.imp) h += importCard();
     return h;
@@ -667,7 +683,7 @@ nav button.on { color: var(--accent); }
     var h = '<div class="card"><h3>Contrôler et valider</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant la validation.</p>';
     if (ui.imp.entete && !ui.imp.rubEntete && ui.imp.some(function (r) { return r.rubDefaut; })) {
       var tn = ui.imp.entete.replace(/\(.*?\)/g, ' ').replace(/\b(contributions?|cotisations?|liste|montants?|en|fcfa|cfa)\b/gi, ' ').replace(/[:;,.]+/g, ' ').replace(/\s+/g, ' ').trim();
-      h += '<div class="note">La liste a pour titre « ' + E(ui.imp.entete) + ' », mais aucune rubrique ouverte ne correspond. Les lignes vont pour l\'instant à la rubrique par défaut.' + (tn ? ' <button type="button" class="link" data-act="rub-titre" data-v="' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + '">Créer la rubrique « ' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + ' »</button>' : '') + '</div>';
+      h += '<div class="note">La liste a pour titre « ' + E(ui.imp.entete) + ' », mais aucune rubrique ouverte ne correspond. ' + (ui.impRub ? 'Les lignes vont pour l\'instant à la rubrique par défaut.' : 'Choisissez la rubrique de chaque ligne.') + (tn ? ' <button type="button" class="link" data-act="rub-titre" data-v="' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + '">Créer la rubrique « ' + E(tn.charAt(0).toUpperCase() + tn.slice(1)) + ' »</button>' : '') + '</div>';
     } else if (ui.imp.rubEntete) h += '<p class="muted">Rubrique reprise du titre de la liste : <strong>' + E((C.rub(S, ui.imp.rubEntete) || {}).nom || '') + '</strong>.</p>';
     h += '<div class="imp">';
     ui.imp.forEach(function (r, i) {
@@ -680,7 +696,7 @@ nav button.on { color: var(--accent); }
         return;
       }
       var on = (r.glob || (r.membreId && r.membreId !== 'ignorer')) && r.montant > 0; if (on) { tot += r.montant; n++; }
-      var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.verif ? '<span class="pill due">Lecture à vérifier</span>' : '') + (r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
+      var flags = (r.douteux ? '<span class="pill due">Nom à vérifier</span>' : '') + (r.verif ? '<span class="pill due">Lecture à vérifier</span>' : '') + (!C.rub(S, r.rubriqueId) ? '<span class="pill due">Rubrique à choisir</span>' : r.rubDefaut ? '<span class="pill">Rubrique par défaut</span>' : '');
       h += '<div class="imp-row' + (!on ? ' off' : '') + '"><div class="brut">« ' + E(r.brut) + ' »' + (flags ? ' ' + flags : '') + '</div>' +
         (r.glob ? '<p class="muted" style="margin:0">Collecte globale, sans nom</p>' : pickField('imp-m-' + i, 'memImp', r.membreId, { nouveau: r.nom, sugg: r.sugg }, ' data-imp="m" data-i="' + i + '"') +
           ((r.douteux || r.membreId === 'nouveau' || r.membreId === 'ignorer') && r.sugg && r.sugg.length ? '<div class="sugg imp-sugg"><span class="s">Vouliez-vous dire :</span>' + r.sugg.map(function (id) { var mm = C.membre(S, id); return mm ? '<button type="button" class="sg' + (id === r.membreId ? ' on' : '') + '" data-act="imp-pick" data-i="' + i + '" data-id="' + id + '">' + E(mm.nom) + '</button>' : ''; }).join('') + '</div>' : '')) +
@@ -945,7 +961,7 @@ nav button.on { color: var(--accent); }
     return '<div class="panel-h"><h2>Remise des fonds</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
       '<form class="form card" data-form="Rm" data-id="' + (id || '') + '" data-det="' + E(det || '') + '"><p class="muted">' + E(det || '') + ' vous remet l\'argent qu\'il détient' + (o ? '' : ' : ' + X(dispo)) + '.</p>' +
       '<div class="grid2"><label>Date<input type="date" id="rm-date" value="' + (o ? o.date : C.today()) + '"></label><label>Montant reçu (XAF)<input id="rm-mt" inputmode="numeric" value="' + (o ? o.montant : dispo) + '"></label></div>' +
-      segCtl('rm-vers', o && o.vers === 'OM' ? 'OM' : 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
+      segCtl('rm-vers', o ? (o.vers === 'OM' ? 'OM' : 'E') : '', [['E', 'En espèces'], ['OM', 'Par Orange Money']], 'Reçu comment') +
       '<button class="btn primary wide" type="submit">Enregistrer la remise</button>' +
       (id ? '<button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer la remise') + '</button>' : '') + '</form>';
   }
@@ -994,7 +1010,7 @@ nav button.on { color: var(--accent); }
   var VIEWS = { point: vPoint, saisie: vSaisie, membres: vMembres, rubriques: vRubriques, etats: vEtats, reglages: vReglages };
   function render() {
     defaults();
-    $('#view').innerHTML = VIEWS[ui.tab]();
+    $('#view').innerHTML = VIEWS[ui.tab](); repere($('#view'));
     document.querySelectorAll('nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === ui.tab); });
     $('#ex-chip').textContent = ex().libelle.replace(' (exemple)', '');
     if (mic.on) { if ($('#mic-btn')) micUi(); else micStop(); }
@@ -1003,9 +1019,9 @@ nav button.on { color: var(--accent); }
   }
   function renderSheet() {
     var sh = $('#sh');
-    if (!ui.sheet) { sh.hidden = true; return; }
+    if (!ui.sheet) { sh.hidden = true; majBoutons(); return; }
     var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : shSeance(s.id);
-    $('#sh-in').innerHTML = html; sh.classList.toggle('top', s.type === 'file'); sh.hidden = false;
+    $('#sh-in').innerHTML = html; repere($('#sh-in')); sh.classList.toggle('top', s.type === 'file'); sh.hidden = false; majBoutons();
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
   function shBudget() {
@@ -1234,6 +1250,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var totImp = ui.imp.reduce(function (s0, r) { return s0 + ((r.sens !== 'D' && r.montant > 0 && (r.glob || (r.membreId && r.membreId !== 'ignorer'))) ? r.montant : 0); }, 0);
       if (!lotCheck(totImp)) return;
       if (!checkDate(ui.impDate)) return;
+      var sansRub = ui.imp.map(function (r, i) { return r.sens !== 'D' && r.montant > 0 && (r.glob || (r.membreId && r.membreId !== 'ignorer')) && !C.rub(S, r.rubriqueId) ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (sansRub.length) { toast('Choisissez la rubrique des lignes marquées « Rubrique à choisir ».'); manque(document.querySelector('[data-for="imp-r-' + sansRub[0] + '"]')); return; }
       var sansMotif = ui.imp.filter(function (r) { return r.sens === 'D' && r.montant > 0 && !r.rubriqueId && !String(r.libelle || '').trim(); });
       if (sansMotif.length) { toast('Indiquez le motif de chaque dépense.'); return; }
       var n = 0, nDep = 0;
@@ -1246,11 +1264,11 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
         }
         if (!(r.montant > 0) || (!r.glob && (!r.membreId || r.membreId === 'ignorer'))) return;
         var mid = r.glob ? null : r.membreId === 'nouveau' ? createMembre(r.nom, ui.impDate).id : r.membreId;
-        var o = lotApply(withPay({ id: C.uid(), date: ui.impDate, sens: 'R', rubriqueId: r.rubriqueId || ui.impRub || ui.rubR, membreId: mid, montant: r.montant, libelle: '' }, 'payL'));
+        var o = lotApply(withPay({ id: C.uid(), date: ui.impDate, sens: 'R', rubriqueId: r.rubriqueId, membreId: mid, montant: r.montant, libelle: '' }, 'payL'));
         S.operations.push(o); markInscription(o); n++;
       });
       var lb = ui.lotId ? lotAfter() : '';
-      ui.imp = null; ui.impTxt = ''; resetPay('payL');
+      ui.imp = null; ui.impTxt = ''; ui.impRub = null; resetPay('payL');
       commit((n || !nDep ? n + ' contribution' + (n > 1 ? 's' : '') : '') + (n && nDep ? ' et ' : '') + (nDep ? nDep + ' dépense' + (nDep > 1 ? 's' : '') : '') + ' enregistrée' + (n + nDep > 1 ? 's' : '') + '.' + lb); return;
     }
     if (a === 'edit-op') { openSheet('op', id); return; }
@@ -1327,7 +1345,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       });
       if (!fn) { toast('Aucun montant saisi.'); return; }
       var lf = ui.lotId ? lotAfter() : '';
-      ui.fe = {}; ui.date = fd; resetPay('payR'); commit(fn + ' montant' + (fn > 1 ? 's' : '') + ' enregistré' + (fn > 1 ? 's' : '') + ' · ' + C.xaf(ft2) + '.' + lf); window.scrollTo(0, 0); return;
+      ui.fe = {}; ui.date = fd; ui.rubR = null; resetPay('payR'); commit(fn + ' montant' + (fn > 1 ? 's' : '') + ' enregistré' + (fn > 1 ? 's' : '') + ' · ' + C.xaf(ft2) + '.' + lf); window.scrollTo(0, 0); return;
     }
     if (a === 'ct-save') {
       var ce = $('#ct-e'), vE = ce && ce.value.trim() ? amountIn(ce.value) : null;
@@ -1339,13 +1357,14 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (a === 'seg') {
       var hid = document.getElementById(b.dataset.for); if (!hid) return;
       hid.value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      var sf = b.closest('.fld'); if (sf) { sf.classList.remove('vide', 'manque'); var so = sf.querySelector('.oblig'); if (so) so.remove(); }
       hid.dispatchEvent(new Event('change', { bubbles: true })); return;
     }
     if (a === 'pk-open-t') {
       if (b.dataset.t === 'rubR' && ui.mode === 'R' && ui.rMode === 'feuille' && Object.keys(ui.fe).some(function (k) { return amountIn(ui.fe[k]); })) { toast('Enregistrez d\'abord les montants saisis pour cette rubrique.'); return; }
       syncRapportText(); openPk({ t: b.dataset.t, kind: PK_KIND[b.dataset.t] }); return; }
     if (a === 'fpick') { openPk({ field: b.dataset.for, kind: b.dataset.kind, extra: { exclude: b.dataset.ex || '', nouveau: b.dataset.nv || '', sugg: (b.dataset.sg || '').split(',').filter(Boolean) } }); return; }
-    if (a === 'imp-cancel') { ui.imp = null; ui.impTxt = ''; resetPay('payL'); render(); toast('Analyse annulée : rien n\'a été enregistré.'); return; }
+    if (a === 'imp-cancel') { ui.imp = null; ui.impTxt = ''; ui.impRub = null; resetPay('payL'); render(); toast('Analyse annulée : rien n\'a été enregistré.'); return; }
     if (a === 'imp-pick') { var ip = ui.imp[Number(b.dataset.i)]; ip.membreId = b.dataset.id; ip.douteux = false; render(); return; }
     if (a === 'close-pk') { closePk(); return; }
     if (a === 'pk-set') {
@@ -1416,12 +1435,27 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
 
   /* Boutons d'enregistrement des écrans qui restent affichés après l'enregistrement :
      vert clair tant qu'il n'y a rien à enregistrer, vert foncé dès qu'il y a quelque chose. */
+  /* Bouton d'enregistrement : vert clair tant qu'il n'y a rien à enregistrer, vert foncé dès qu'il y a quelque chose. */
+  /* Valeurs d'un formulaire à l'affichage : repère pour savoir ensuite si quelque chose a changé
+     (un champ caché ne garde pas sa valeur d'origine tout seul). */
+  function repere(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('form[data-form] input, form[data-form] textarea, form[data-form] select'), function (el) { el._v0 = el.value; });
+  }
+  function modifie(fm) {
+    return Array.prototype.some.call(fm.querySelectorAll('input, textarea, select'), function (el) { return el.type !== 'file' && el._v0 !== undefined && el.value !== el._v0; });
+  }
+  var CLE_NEUF = { M: '#m-nom', Rub: '#r-nom', Q: '#q-mt', Tr: '#t-mt', Rm: '#rm-mt', Se: '#s-date' };   // fiche de création : le champ qui suffit à la rendre enregistrable
   function majBoutons() {
     var val = function (q) { var el = $(q); return el ? String(el.value || '').trim() : ''; };
-    Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form]'), function (fm) {
+    Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form], #sh-in form[data-form]'), function (fm) {
       var k = fm.dataset.form, sb = fm.querySelector('button[type="submit"]'), aFaire;
       if (!sb || k === 'L') return;
-      if (ui.tab === 'reglages') aFaire = Array.prototype.some.call(fm.querySelectorAll('input, textarea'), function (el) { return el.type !== 'file' && el.value !== el.defaultValue; });
+      if (fm.closest('#sh-in')) {
+        var neuf = fm.hasAttribute('data-id') && !fm.dataset.id, cle = CLE_NEUF[k], ce = neuf && cle ? fm.querySelector(cle) : null;
+        aFaire = ce ? !!String(ce.value || '').trim() : modifie(fm);
+        if (ui.confirm === 'opsave:' + fm.dataset.id) aFaire = true;
+      }
+      else if (ui.tab === 'reglages') aFaire = modifie(fm);
       else if (k === 'D') aFaire = !!(val('#d-lib') || val('#d-mt'));
       else if (k === 'R') aFaire = !!(ui.membreSel || val('#m-q') || (ui.amtTyped && val('#f-mt')));
       else if (k === 'Lot') aFaire = !!val('#lot-mt');
@@ -1435,6 +1469,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   document.addEventListener('click', aEnregistrer);
   document.addEventListener('input', function (ev) {
     var t = ev.target; aEnregistrer(t);
+    if (t.classList) t.classList.remove('manque');
+    if (t.id && t.id.indexOf('det-pay') === 0) { var ob = t.parentNode.querySelector('.oblig'); if (ob) ob.hidden = !!t.value.trim(); }
     if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }
     else if (t.id === 'f-mt') { ui.amt = t.value; ui.amtTyped = true; }
     else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
@@ -1501,6 +1537,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (k === 'R') {
       var date = v('#f-date') || C.today(), rid = ui.rubR, mt = amountIn(v('#f-mt'));
       if (!checkDate(date)) return;
+      if (!C.rub(S, rid)) { toast('Choisissez la rubrique.'); manque(f.querySelector('.picker[data-t="rubR"]')); return; }
       var glob = (C.rub(S, rid) || {}).collecte === 'globale';
       if (!ui.membreSel && !glob) { toast('Choisissez l\'adhérent dans la liste.'); return; }
       if (!mt) { toast('Indiquez le montant.'); return; }
@@ -1508,7 +1545,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var o = lotApply(withPay({ id: C.uid(), date: date, sens: 'R', rubriqueId: rid, membreId: glob ? null : ui.membreSel, montant: mt, libelle: '' }, 'payR'));
       S.operations.push(o); markInscription(o);
       var m = o.membreId ? C.membre(S, o.membreId) : null;
-      ui.date = date; ui.rubR = rid; ui.membreSel = null; ui.sansNom = false; ui.mq = ''; ui.amt = ''; ui.amtTyped = false; resetPay('payR');
+      ui.date = date; ui.rubR = null; ui.membreSel = null; ui.sansNom = false; ui.mq = ''; ui.amt = ''; ui.amtTyped = false; resetPay('payR');
       var la = o.lotId ? lotAfter() : '';
       commit('Enregistré : ' + (m ? m.nom : 'collecte globale') + ', ' + C.xaf(mt) + (o.lotId ? '.' + la : o.mode === 'OM' ? ' par Orange Money' : o.mode === 'AR' ? ', détenu par ' + o.det : '')); var q = $('#m-q'); if (q) q.focus(); return;
     }
@@ -1524,9 +1561,9 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'L') {
       if (mic.on) micStop();
-      ui.impDate = v('#l-date') || C.today(); ui.impRub = ui.impRub || ui.rubR; ui.impTxt = v('#l-txt');
+      ui.impDate = v('#l-date') || C.today(); ui.impTxt = v('#l-txt');
       if (!checkDate(ui.impDate)) return;
-      var rows = C.parseSaisie(S, ui.impTxt, ui.impRub || ui.rubR);
+      var rows = C.parseSaisie(S, ui.impTxt, ui.impRub || '');
       if (!rows.length) { toast('Aucun montant reconnu. Dictez le nom, la rubrique, puis le montant.'); return; }
       ui.imp = rows; ui.impDone = true; render();
       var ic = document.querySelector('.imp'); if (ic) setTimeout(function () { ic.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
@@ -1555,15 +1592,16 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'Op') {
       var op = S.operations.filter(function (x) { return x.id === id; })[0]; if (!op) return;
-      var od = v('#o-date'), om = amountIn(v('#o-mt'));
+      var od = v('#o-date'), om = amountIn(v('#o-mt')), opay = v('#o-pay') || 'E', odet = v('#o-det').replace(/\s+/g, ' ').trim();
       if (!checkDate(od)) return; if (!om) { toast('Indiquez le montant.'); return; }
-      var cov = C.seanceCouvrant(S, op.date) || C.seanceCouvrant(S, od);
-      if (cov && ui.confirm !== 'opsave:' + id) { ui.confirm = 'opsave:' + id; var sb = f.querySelector('button[type="submit"]'); if (sb) sb.textContent = 'Confirmer la modification'; toast('Le rapport de la ' + C.ordinal(cov.numero) + ' mensuelle sera modifié. Touchez à nouveau pour confirmer.'); return; }
       if (v('#o-sens') === 'R' && !v('#o-mem') && (C.rub(S, v('#o-rub')) || {}).collecte !== 'globale') { toast('Un encaissement doit porter le nom de l\'adhérent.'); return; }
       if (v('#o-sens') === 'R' && !v('#o-rub')) { toast('Un encaissement doit être rattaché à une rubrique.'); return; }
       if (v('#o-sens') === 'D' && !v('#o-rub') && !v('#o-lib').trim()) { toast('Indiquez le motif de la dépense.'); return; }
-      op.date = od; op.sens = v('#o-sens'); op.rubriqueId = v('#o-rub') || null; op.membreId = v('#o-sens') === 'D' ? null : (v('#o-mem') || null); op.libelle = v('#o-lib').trim(); op.montant = om; op.mode = v('#o-pay') || 'E';
-      if (op.mode === 'AR') { if (!v('#o-det').trim()) { toast('Indiquez qui détient l\'argent.'); return; } op.det = v('#o-det').trim(); } else delete op.det;
+      if (opay === 'AR' && !odet) { toast('Indiquez qui détient l\'argent.'); manque($('#o-det')); return; }
+      var cov = C.seanceCouvrant(S, op.date) || C.seanceCouvrant(S, od);
+      if (cov && ui.confirm !== 'opsave:' + id) { ui.confirm = 'opsave:' + id; var sb = f.querySelector('button[type="submit"]'); if (sb) sb.textContent = 'Confirmer la modification'; toast('Le rapport de la ' + C.ordinal(cov.numero) + ' mensuelle sera modifié. Touchez à nouveau pour confirmer.'); return; }
+      op.date = od; op.sens = v('#o-sens'); op.rubriqueId = v('#o-rub') || null; op.membreId = v('#o-sens') === 'D' ? null : (v('#o-mem') || null); op.libelle = v('#o-lib').trim(); op.montant = om; op.mode = opay;
+      if (opay === 'AR') op.det = odet; else delete op.det;
       markInscription(op); closeSheet(); commit('Opération modifiée'); return;
     }
     if (k === 'Se') {
@@ -1585,12 +1623,14 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (k === 'Lot') {
       var ld = v('#lot-date') || C.today(), lm = amountIn(v('#lot-mt'));
       if (!checkDate(ld)) return; if (!lm) { toast('Indiquez le montant reçu.'); return; }
+      if (!v('#lot-mode')) { toast('Précisez comment vous avez reçu l\'argent : en espèces ou par Orange Money.'); manque(f.querySelector('#lot-mode').parentNode); return; }
       S.operations.push({ id: C.uid(), date: ld, sens: 'R', lot: true, montantTotal: lm, montant: lm, mode: v('#lot-mode') === 'OM' ? 'OM' : 'E', libelle: v('#lot-lib').trim() || 'Montant global', det: v('#lot-det').trim(), rubriqueId: null, membreId: null });
       ui.rMode = 'un'; commit('Montant reçu enregistré : ' + C.xaf(lm) + '. Détaillez-le depuis l\'écran Caisse.'); return;
     }
     if (k === 'Rm') {
       var rmd = v('#rm-date') || C.today(), rmm = amountIn(v('#rm-mt'));
       if (!checkDate(rmd)) return; if (!rmm) { toast('Indiquez le montant reçu.'); return; }
+      if (!v('#rm-vers')) { toast('Précisez comment vous avez reçu l\'argent : en espèces ou par Orange Money.'); manque(f.querySelector('#rm-vers').parentNode); return; }
       var ro = id ? S.operations.filter(function (x) { return x.id === id; })[0] : null;
       if (!ro) { ro = { id: C.uid(), sens: 'T', de: 'AR', rubriqueId: null, membreId: null, libelle: '', det: f.dataset.det }; S.operations.push(ro); }
       ro.date = rmd; ro.montant = rmm; ro.vers = v('#rm-vers') === 'OM' ? 'OM' : 'E';

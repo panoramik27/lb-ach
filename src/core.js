@@ -99,7 +99,7 @@ var Core = (function () {
     st.exercices = [ex]; st.exerciceId = ex.id;
     (st.bureaux || []).forEach(function (b) { if (b.debut > ex.debut) b.debut = ex.debut; });
     st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; });
-    st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.dateInitial = today();
+    st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.soldeInitialAR = 0; st.config.detInitial = ''; st.config.dateInitial = today();
     delete st.demo; delete st.demoV;
     return st;
   }
@@ -116,6 +116,7 @@ var Core = (function () {
   function sgn(o) { return o.sens === 'R' ? o.montant : o.sens === 'D' ? -o.montant : 0; }
   function initMode(st, mode) {
     var c = st.config;
+    if (mode === 'AR') return c.soldeInitialAR || 0;
     if (c.soldeInitialE === undefined) return mode === 'OM' ? 0 : (c.soldeInitial || 0);
     return mode === 'OM' ? (c.soldeInitialOM || 0) : (c.soldeInitialE || 0);
   }
@@ -130,7 +131,8 @@ var Core = (function () {
   }
   function lotsOuverts(st) { return st.operations.filter(function (o) { return o.lot && o.montant > 0; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
   function aRecevoir(st, dateIncl) {
-    var m = {};
+    var m = {}, c0 = st.config;
+    if ((c0.soldeInitialAR || 0) > 0 && c0.dateInitial <= dateIncl) m[norm(c0.detInitial || '') || '?'] = { det: (c0.detInitial || '').trim() || 'Trésorier sortant', montant: c0.soldeInitialAR };
     st.operations.forEach(function (o) {
       if (!valid(st, o) || o.date > dateIncl) return;
       var v = 0, d = (o.det || '').trim();
@@ -191,7 +193,7 @@ var Core = (function () {
   function analyseBudget(st, ex, dateIncl) {
     var rows = [], tb = 0, tr = 0, td = 0;
     rubsOrdered(st).forEach(function (r) {
-      var b = (r.budgets || {})[ex.id] || 0; if (!b) return;
+      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte') return;
       var t = totaux(st, r, ex.debut, dateIncl);
       rows.push({ nom: r.nom, nomD: r.libDepense || r.nom, budget: b, R: t.R, D: t.D }); tb += b; tr += t.R; td += t.D;
     });
@@ -424,7 +426,7 @@ var Core = (function () {
     if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
     if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
     items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })] });
-    if (d.budget && !d.tout) items.push({ level: 0, runs: [T('Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
+    if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
       items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
       items.push({ level: 0, runs: [T('Solde de la rubrique : '), T(xaf(d.solde), { b: true })] });
@@ -450,7 +452,7 @@ var Core = (function () {
     }
     out.push('');
     out.push('*Total collecté : ' + xaf(d.totR) + '*');
-    if (d.budget && !d.tout) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
+    if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
     out.push('Le Trésorier');

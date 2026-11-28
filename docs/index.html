@@ -112,6 +112,12 @@ input.fe-mt { height: 40px; }
 .btn.ghost { background: transparent; }
 .btn.danger { color: var(--out); border-color: currentColor; }
 .btn.wide { width: 100%; }
+.fe-row.bud-row { grid-template-columns: minmax(0, 1fr) auto; }
+.fe-row.bud-row .t { white-space: normal; }
+.fe-mt.bud-mt { width: 118px; }
+.form h3 { margin: 6px 0 0; }
+.bud-total { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; padding: 10px 12px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.bud-total strong { font-family: var(--f-display); font-size: 16px; }
 .btn.mic { align-self: flex-start; }
 .btn.mic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btn.mic.on { background: var(--out); border-color: var(--out); color: #fff; }
@@ -381,7 +387,7 @@ var Core = (function () {
     st.exercices = [ex]; st.exerciceId = ex.id;
     (st.bureaux || []).forEach(function (b) { if (b.debut > ex.debut) b.debut = ex.debut; });
     st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; });
-    st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.dateInitial = today();
+    st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.soldeInitialAR = 0; st.config.detInitial = ''; st.config.dateInitial = today();
     delete st.demo; delete st.demoV;
     return st;
   }
@@ -398,6 +404,7 @@ var Core = (function () {
   function sgn(o) { return o.sens === 'R' ? o.montant : o.sens === 'D' ? -o.montant : 0; }
   function initMode(st, mode) {
     var c = st.config;
+    if (mode === 'AR') return c.soldeInitialAR || 0;
     if (c.soldeInitialE === undefined) return mode === 'OM' ? 0 : (c.soldeInitial || 0);
     return mode === 'OM' ? (c.soldeInitialOM || 0) : (c.soldeInitialE || 0);
   }
@@ -412,7 +419,8 @@ var Core = (function () {
   }
   function lotsOuverts(st) { return st.operations.filter(function (o) { return o.lot && o.montant > 0; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
   function aRecevoir(st, dateIncl) {
-    var m = {};
+    var m = {}, c0 = st.config;
+    if ((c0.soldeInitialAR || 0) > 0 && c0.dateInitial <= dateIncl) m[norm(c0.detInitial || '') || '?'] = { det: (c0.detInitial || '').trim() || 'Trésorier sortant', montant: c0.soldeInitialAR };
     st.operations.forEach(function (o) {
       if (!valid(st, o) || o.date > dateIncl) return;
       var v = 0, d = (o.det || '').trim();
@@ -473,7 +481,7 @@ var Core = (function () {
   function analyseBudget(st, ex, dateIncl) {
     var rows = [], tb = 0, tr = 0, td = 0;
     rubsOrdered(st).forEach(function (r) {
-      var b = (r.budgets || {})[ex.id] || 0; if (!b) return;
+      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte') return;
       var t = totaux(st, r, ex.debut, dateIncl);
       rows.push({ nom: r.nom, nomD: r.libDepense || r.nom, budget: b, R: t.R, D: t.D }); tb += b; tr += t.R; td += t.D;
     });
@@ -706,7 +714,7 @@ var Core = (function () {
     if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
     if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
     items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })] });
-    if (d.budget && !d.tout) items.push({ level: 0, runs: [T('Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
+    if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
       items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
       items.push({ level: 0, runs: [T('Solde de la rubrique : '), T(xaf(d.solde), { b: true })] });
@@ -732,7 +740,7 @@ var Core = (function () {
     }
     out.push('');
     out.push('*Total collecté : ' + xaf(d.totR) + '*');
-    if (d.budget && !d.tout) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
+    if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
     out.push('Le Trésorier');
@@ -1255,7 +1263,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   try { var raw = localStorage.getItem(KEY); if (raw) S = JSON.parse(raw); } catch (e) { S = null; }
   if (!S || !S.membres || !S.rubriques) S = C.emptyState();
   C.migrate(S); C.majLots(S);
-  var VERSION = '20261128-dd8267a', VERSION_DATE = '28/11/2026';
+  var VERSION = '20261128-ce156a1', VERSION_DATE = '28/11/2026';
 
   var PROMPT = 'Lis cette liste manuscrite de cotisations. Rends une ligne par personne, sous la forme : NOM Prénom ; montant. Montants en chiffres, sans aucun commentaire. Si un nom ou un montant est illisible, mets ? à sa place.';
   var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: 'E', payD: 'E', payL: 'E', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
@@ -1475,8 +1483,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle des espèces</button>' +
       (lc ? '<p class="muted">Dernier contrôle le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') + '</div>';
     if (ar.length) {
-      h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Opérations saisies dont l\'argent n\'est pas encore entre vos mains.</p><div class="list compact">' +
-        ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (fn ? E(fn) + ' · ' : '') + 'Détient ' + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
+      h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
+        ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
     var lo = C.lotsOuverts(S);
     if (lo.length) {
@@ -1725,16 +1733,16 @@ if (typeof module !== 'undefined') module.exports = Core;
       ['Hors budget', function (r) { return r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
       ['Clôturées', function (r) { return r.ouverte === false && clotRecente(r, e); }]
     ];
-    var h = '<div class="sec-h"><h2>Rubriques</h2><button class="btn sm" data-act="open-r" data-id="">Nouvelle rubrique</button></div><p class="muted">Montants de l\'exercice ' + E(e.libelle) + '. Touchez une rubrique pour la modifier ou sortir son état.</p>';
+    var h = '<div class="sec-h"><h2>Rubriques</h2><button class="btn sm" data-act="open-r" data-id="">Nouvelle rubrique</button></div><p class="muted">Montants de l\'exercice ' + E(e.libelle) + '. Touchez une rubrique pour la modifier ou sortir son état.</p><button class="btn wide" data-act="open-bud">Saisir le budget ' + E(e.libelle) + '</button>';
     var tfo = C.totalFonctionnement(S, e.debut, e.fin < t ? e.fin : t);
     groups.forEach(function (g) {
       var list = rs.filter(g[1]); if (!list.length) return;
       h += '<h3>' + g[0] + '</h3><div class="list compact">' + list.map(function (r) {
         var tt = r.periode === 'duree' ? C.totaux(S, r, S.config.dateInitial, t) : C.totaux(S, r, e.debut, e.fin < t ? e.fin : t), b = r.periode === 'duree' ? 0 : (r.budgets || {})[e.id] || 0;
-        var right = '';
+        var right = '', bo = r.type === 'affecte' ? ((r.budgets || {})[e.id] || 0) : 0;
         if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
         else if (b) { var p = Math.round(tt.R / b * 100); right = '<span class="amt">' + p + ' %</span><span class="s">de ' + E(C.num(b)) + '</span>'; }
-        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s">Encaissé ' + E(C.num(tt.R)) + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) : '') + '</span>' +
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) : '') + '</span>' +
           (b && r.type !== 'affecte' ? '<span class="bar"><i style="width:' + Math.min(100, Math.round(tt.R / b * 100)) + '%"></i></span>' : '') + '</span><span class="right">' + right + '</span></button>';
       }).join('') + '</div>';
     });
@@ -1851,7 +1859,11 @@ if (typeof module !== 'undefined') module.exports = Core;
     var h = '<div class="sec-h"><h2>Réglages</h2><button class="btn sm ghost" data-act="tab" data-tab="point">Retour</button></div>';
     h += '<form class="card form" data-form="Ex"><h3>Exercice en cours</h3><label>Libellé<input id="x-lib" value="' + E(e.libelle) + '"></label><div class="grid2"><label>Début<input type="date" id="x-deb" value="' + e.debut + '"></label><label>Fin<input type="date" id="x-fin" value="' + e.fin + '"></label></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer l\'exercice</button><button type="button" class="btn sm" data-act="new-ex">' + (ui.confirm === 'newex' ? 'Confirmer l\'ouverture de l\'exercice suivant' : 'Ouvrir l\'exercice suivant') + '</button></form>';
-    h += '<form class="card form" data-form="Pass"><h3>Solde de départ</h3><p class="muted">Le montant remis en caisse à la passation, et sa date. Les opérations antérieures ne sont pas comptées.</p><div class="grid2"><label>Espèces (XAF)<input id="p-e" inputmode="numeric" value="' + (c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + '"></label><label>Orange Money (XAF)<input id="p-om" inputmode="numeric" value="' + (c.soldeInitialOM || 0) + '"></label></div><label>Date<input type="date" id="p-date" value="' + c.dateInitial + '"></label>' +
+    h += '<form class="card form" data-form="Pass"><h3>Solde de départ</h3><p class="muted">Le solde convenu avec le trésorier sortant à la passation, et sa date. Les opérations antérieures ne sont pas comptées.</p><p class="muted">Ce qui vous a été remis :</p><div class="grid2"><label>Espèces (XAF)<input id="p-e" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + '"></label><label>Orange Money (XAF)<input id="p-om" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialOM || 0) + '"></label></div>' +
+      '<p class="muted">Ce que le trésorier sortant doit encore remettre :</p><div class="grid2"><label>Reste dû (XAF)<input id="p-ar" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialAR || 0) + '"></label><label>Trésorier sortant<input id="p-det" autocomplete="off" placeholder="Son nom" value="' + E(c.detInitial || '') + '"></label></div>' +
+      '<p class="bud-total"><span>Solde convenu</span><strong id="p-tot">' + X((c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + (c.soldeInitialOM || 0) + (c.soldeInitialAR || 0)) + '</strong></p>' +
+      '<label>Date<input type="date" id="p-date" value="' + c.dateInitial + '"></label>' +
+      (c.soldeInitialAR ? '<p class="muted">Quand le trésorier sortant remet de l\'argent, ne changez pas ces montants : touchez « Reçu » dans l\'onglet Caisse.</p>' : '') +
       '<p class="muted">La part qui revient à un fonds affecté se saisit sur la rubrique concernée (solde reporté).</p><button class="btn primary wide" type="submit">Enregistrer</button></form>';
     var bu = C.bureauPour(S, e);
     if (bu) {
@@ -1946,10 +1958,24 @@ if (typeof module !== 'undefined') module.exports = Core;
   function renderSheet() {
     var sh = $('#sh');
     if (!ui.sheet) { sh.hidden = true; return; }
-    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : shSeance(s.id);
+    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : shSeance(s.id);
     $('#sh-in').innerHTML = html; sh.classList.toggle('top', s.type === 'file'); sh.hidden = false;
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
+  function shBudget() {
+    var e = ex(), rs = C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false; }), tot = 0;
+    var row = function (r) {
+      var b = (r.budgets || {})[e.id] || 0, g = r.type === 'affecte' ? 'a' : 'c'; if (g === 'c') tot += b;
+      return '<div class="fe-row bud-row"><span class="fe-n"><span class="t">' + E(r.nom) + '</span></span><input class="fe-mt bud-mt" data-rid="' + r.id + '" data-g="' + g + '" inputmode="numeric" value="' + (b || '') + '" placeholder="0" aria-label="Budget ' + E(r.nom) + '"></div>';
+    };
+    var ch = rs.filter(function (r) { return r.type !== 'affecte'; }).map(row).join(''), af = rs.filter(function (r) { return r.type === 'affecte'; }).map(row).join('');
+    return '<div class="panel-h"><h2>Budget ' + E(e.libelle) + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form" data-form="Bud"><p class="muted">Un montant par rubrique, valable en recettes et en dépenses. Laissez vide une rubrique sans budget.</p>' +
+      '<h3>Budget de la chapelle</h3><div class="list fe-list">' + ch + '</div>' +
+      '<p class="bud-total"><span>Total du budget</span><strong id="bud-tot">' + X(tot) + '</strong></p>' +
+      (af ? '<h3>Objectifs des collectes</h3><p class="muted">Fonds affectés, comme l\'Opération construction. Ils ont leur propre objectif et ne sont pas comptés dans le budget de la chapelle.</p><div class="list fe-list">' + af + '</div>' : '') +
+      '<button class="btn primary wide" type="submit">Enregistrer le budget</button></form>';
+  }
   function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; ui.sheet = null; ui.confirm = null; renderSheet(); }
   function commit(msg) { save(); render(); if (msg) toast(msg); }
 
@@ -2302,6 +2328,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       else mw.addEventListener('statechange', function () { if (mw.state === 'installed') mgo(); else if (mw.state === 'redundant') location.reload(); });
       return;
     }
+    if (a === 'open-bud') { openSheet('bud', null); return; }
     if (a === 'mic') { if (mic.on) micStop(); else micStart(); return; }
     if (a === 'file-save') {
       if (!pret) return;
@@ -2325,6 +2352,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
     else if (t.id === 'd-mt') ui.dMt = t.value;
     else if (t.id && t.id.indexOf('det-pay') === 0) { ui['det_' + t.id.slice(4)] = t.value; var sgp = $('#sg-' + t.id); if (sgp) sgp.innerHTML = nameSugg(t.id, t.value); }
+    else if (t.classList && t.classList.contains('bud-mt')) { var bs = 0; Array.prototype.forEach.call(document.querySelectorAll('.bud-mt[data-g="c"]'), function (i) { bs += amountIn(i.value); }); $('#bud-tot').textContent = C.xaf(bs); }
+    else if (t.classList && t.classList.contains('p-sol')) { var ps = 0; Array.prototype.forEach.call(document.querySelectorAll('.p-sol'), function (i) { ps += amountIn(i.value); }); $('#p-tot').textContent = C.xaf(ps); }
     else if (t.id === 'lot-det') { var sgl = $('#sg-lot-det'); if (sgl) sgl.innerHTML = nameSugg('lot-det', t.value); }
     else if (t.dataset && t.dataset.fe) { ui.fe[t.dataset.fe] = t.value; var ft = $('#fe-tot'); if (ft) ft.innerHTML = feTotal(); }
     else if (t.id === 'ct-e') ctCheck();
@@ -2496,7 +2525,26 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (!id && fr) S.operations.push({ id: C.uid(), date: td, sens: 'D', rubriqueId: null, membreId: null, montant: fr, libelle: 'Frais Orange Money', mode: 'OM' });
       closeSheet(); commit(de === 'OM' ? 'Retrait enregistré' : 'Dépôt enregistré'); return;
     }
-    if (k === 'Pass') { var pe = amountIn(v('#p-e')), po = amountIn(v('#p-om')); S.config.soldeInitialE = pe; S.config.soldeInitialOM = po; S.config.soldeInitial = pe + po; S.config.dateInitial = v('#p-date') || S.config.dateInitial; commit('Solde de départ enregistré'); return; }
+    if (k === 'Pass') {
+      var pc = S.config, pe = amountIn(v('#p-e')), po = amountIn(v('#p-om')), par = amountIn(v('#p-ar')), pdet = v('#p-det').replace(/\s+/g, ' ').trim();
+      if (par && !pdet) { toast('Indiquez le nom du trésorier sortant.'); return; }
+      var pOld = { E: pc.soldeInitialE, OM: pc.soldeInitialOM, AR: pc.soldeInitialAR, det: pc.detInitial, tot: pc.soldeInitial, date: pc.dateInitial }, pRen = [];
+      if (pOld.det && pdet && C.norm(pOld.det) !== C.norm(pdet)) S.operations.forEach(function (o) { if (C.norm(o.det || '') === C.norm(pOld.det)) { pRen.push(o); o.det = pdet; } });
+      pc.soldeInitialE = pe; pc.soldeInitialOM = po; pc.soldeInitialAR = par; pc.detInitial = par ? pdet : ''; pc.soldeInitial = pe + po + par; pc.dateInitial = v('#p-date') || pc.dateInitial;
+      if (C.aRecevoir(S, '9999-12-31').some(function (x) { return x.montant < 0; })) {
+        pc.soldeInitialE = pOld.E; pc.soldeInitialOM = pOld.OM; pc.soldeInitialAR = pOld.AR; pc.detInitial = pOld.det; pc.soldeInitial = pOld.tot; pc.dateInitial = pOld.date; pRen.forEach(function (o) { o.det = pOld.det; });
+        toast('Le trésorier sortant a déjà remis plus que ce reste dû. Laissez le montant convenu à la passation.'); return;
+      }
+      commit('Solde de départ enregistré : ' + C.xaf(pc.soldeInitial)); return;
+    }
+    if (k === 'Bud') {
+      var be = ex(), bt = 0;
+      Array.prototype.forEach.call(f.querySelectorAll('.bud-mt'), function (inp) {
+        var br = C.rub(S, inp.dataset.rid), bv = amountIn(inp.value); if (!br) return;
+        br.budgets = br.budgets || {}; if (bv) { br.budgets[be.id] = bv; if (inp.dataset.g === 'c') bt += bv; } else delete br.budgets[be.id];
+      });
+      closeSheet(); commit('Budget enregistré : ' + C.xaf(bt)); return;
+    }
     if (k === 'Doc') {
       var c = S.config; c.tresorier = v('#c-tr').trim(); c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
       commit('Textes enregistrés'); return;

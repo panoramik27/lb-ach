@@ -376,12 +376,12 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 12, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 13, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
     var ex = makeExercice(debutEccl(today()));
-    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [] };
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [] };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
@@ -403,7 +403,7 @@ var Core = (function () {
   }
   /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
   function repartir(st) {
-    st.operations = []; st.seances = []; st.trimestres = []; st.controles = [];
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.ventes = [];
     st.membres = st.membres.filter(function (m) { return !m.demo; });
     st.membres.forEach(function (m) { m.inscrits = []; });
     st.config.lastBackup = '';
@@ -463,6 +463,47 @@ var Core = (function () {
       else if ((o.mode || 'E') === mode) s += sgn(o);
     });
     return s;
+  }
+  /* ---------- Ventes d'articles ----------
+     Un article en vente est une rubrique marquée « vente ». st.ventes garde chaque remise d'exemplaires :
+     { id, rubriqueId, date, membreId | null, nom (personne extérieure), qte, du }.
+     Les paiements sont des encaissements ordinaires de cette rubrique : l'argent entre en caisse quand il est payé, pas avant. */
+  function cleAcheteur(membreId, nom) { return membreId ? 'm:' + membreId : 'x:' + norm(nom || ''); }
+  function ventesArticle(st, rid) {
+    var by = {}, ordre = [];
+    function ligne(membreId, nom) {
+      var k = cleAcheteur(membreId, nom);
+      if (!by[k]) { var m = membreId ? membre(st, membreId) : null; by[k] = { cle: k, membreId: m ? m.id : null, nom: m ? m.nom : (String(nom || '').trim() || 'Sans nom'), qte: 0, du: 0, paye: 0, prises: [], paiements: [] }; ordre.push(k); }
+      return by[k];
+    }
+    (st.ventes || []).forEach(function (v) { if (v.rubriqueId !== rid) return; var l = ligne(v.membreId, v.nom); l.qte += v.qte || 0; l.du += v.du || 0; l.prises.push(v); });
+    st.operations.forEach(function (o) {
+      if (o.rubriqueId !== rid || o.sens !== 'R' || o.lot || !valid(st, o)) return;
+      var l = ligne(o.membreId, o.acheteur || o.libelle); l.paye += o.montant; l.paiements.push(o);
+    });
+    var tot = { qte: 0, du: 0, paye: 0, reste: 0, nDoit: 0 };
+    var lignes = ordre.map(function (k) {
+      var l = by[k]; l.reste = l.du - l.paye;
+      l.prises.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      tot.qte += l.qte; tot.du += l.du; tot.paye += l.paye; if (l.reste > 0) { tot.reste += l.reste; tot.nDoit++; }
+      return l;
+    });
+    lignes.sort(function (a, b) { return (b.reste > 0) - (a.reste > 0) || byName(a, b); });
+    tot.lignes = lignes; return tot;
+  }
+  /* Articles ouverts où il reste de l'argent à encaisser. */
+  function ventesAEncaisser(st) {
+    return rubsOrdered(st).filter(function (r) { return r.vente && r.ouverte !== false; }).map(function (r) { var t = ventesArticle(st, r.id); return { r: r, reste: t.reste, n: t.nDoit }; }).filter(function (x) { return x.reste > 0; });
+  }
+  /* Articles pris par un adhérent, avec ce qu'il doit encore. */
+  function ventesMembre(st, mid) {
+    var out = [];
+    rubsOrdered(st).forEach(function (r) {
+      if (!r.vente) return;
+      var l = ventesArticle(st, r.id).lignes.filter(function (x) { return x.membreId === mid; })[0];
+      if (l && l.qte) out.push({ r: r, ligne: l });
+    });
+    return out;
   }
   /* Lignes qui composent un solde (espèces, Orange Money, à recevoir) : le calcul de soldeMode, opération par opération. */
   function detailMode(st, mode, dateIncl) {
@@ -540,6 +581,7 @@ var Core = (function () {
   /* Les sauvegardes acceptées sont au format courant (voir lisible) ; on complète seulement les champs absents. */
   function migrate(st) {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
+    st.ventes = st.ventes || [];   // 13 : articles en vente
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
     // 12 : rubriques rangées par ordre d'importance (inscription, assessment, retraite spirituelle…)
@@ -1301,7 +1343,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1323,7 +1365,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261128-be39ff4', VERSION_DATE = '28/11/2026';
+  var VERSION = '20261129-1a7dd09', VERSION_DATE = '29/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1582,6 +1624,9 @@ if (typeof module !== 'undefined') module.exports = Core;
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
+    var va = C.ventesAEncaisser(S);
+    if (va.length) h += '<div class="card"><h3>Ventes à encaisser</h3><p class="muted">Articles remis et pas encore payés. Ces montants ne sont pas comptés dans la caisse.</p><div class="list compact">' +
+      va.map(function (x) { return '<button class="row" data-act="open-r" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s">' + x.n + ' personne' + (x.n > 1 ? 's' : '') + '</span></span><span class="amt">' + X(x.reste) + '</span></button>'; }).join('') + '</div></div>';
     var lo = C.lotsOuverts(S);
     if (lo.length) {
       h += '<div class="card"><h3>Détail en attente</h3><p class="muted">Montants reçus dont le détail par adhérent reste à saisir.</p><div class="list compact">' +
@@ -1811,9 +1856,12 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
     if (id) {
       var ops = S.operations.filter(function (o) { return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin; }).sort(C.parRubrique(S));
-      var tot = ops.reduce(function (a, o) { return a + o.montant; }, 0), nAll = S.operations.filter(function (o) { return o.membreId === id; }).length;
+      var tot = ops.reduce(function (a, o) { return a + o.montant; }, 0), nAll = S.operations.filter(function (o) { return o.membreId === id; }).length + (S.ventes || []).filter(function (x) { return x.membreId === id; }).length;
       h += '<div class="sec-h"><h3>Versements ' + E(e.libelle) + '</h3><span class="amt">' + X(tot) + '</span></div>';
       h += ops.length ? '<div class="list">' + ops.map(function (o) { return opRow(o, 'rub'); }).join('') + '</div>' : '<p class="empty">Aucun versement sur l\'exercice.</p>';
+      var vm = C.ventesMembre(S, id);
+      if (vm.length) h += '<h3>Articles pris</h3><div class="list">' + vm.map(function (x) {
+        return '<button class="row" data-act="open-ach" data-id="' + x.r.id + '" data-k="' + E(x.ligne.cle) + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s">' + exemplaires(x.ligne.qte) + ' · dû ' + E(C.num(x.ligne.du)) + '</span></span>' + pilleVente(x.ligne) + '</button>'; }).join('') + '</div>';
       h += '<h3>Relevé de l\'adhérent</h3>' + docBar('releve', id);
       var others = membresSorted().filter(function (x) { return x.id !== id; });
       h += '<details class="more"' + (ui.confirm && ui.confirm.indexOf(id) > 0 ? ' open' : '') + '><summary>Fusionner ou supprimer</summary><p class="muted">Fusionner reporte tous les versements de cette fiche sur l\'adhérent choisi, puis supprime cette fiche. Utile pour un doublon.</p>' +
@@ -1833,14 +1881,22 @@ if (typeof module !== 'undefined') module.exports = Core;
   function vRubriques() {
     var e = ex(), t = C.today(), rs = C.rubsOrdered(S);
     var groups = [
-      ['Budget de la chapelle', function (r) { return r.ouverte !== false && r.type !== 'affecte' && (r.budgets || {})[e.id] > 0; }],
-      ['Fonds affectés', function (r) { return r.ouverte !== false && r.type === 'affecte'; }],
-      ['Hors budget', function (r) { return r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
+      ['Budget de la chapelle', function (r) { return !r.vente && r.ouverte !== false && r.type !== 'affecte' && (r.budgets || {})[e.id] > 0; }],
+      ['Fonds affectés', function (r) { return !r.vente && r.ouverte !== false && r.type === 'affecte'; }],
+      ['Hors budget', function (r) { return !r.vente && r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
       ['Clôturées', function (r) { return r.ouverte === false && clotRecente(r, e); }]
     ];
     var h = '<div class="sec-h"><h2>Rubriques</h2><button class="btn sm" data-act="open-r" data-id="">Nouvelle rubrique</button></div><p class="muted">Montants de l\'exercice ' + E(e.libelle) + '. Touchez une rubrique pour la modifier ou sortir son état.</p><button class="btn wide" data-act="open-bud">Saisir le budget ' + E(e.libelle) + '</button>';
     var tfo = C.totalFonctionnement(S, e.debut, e.fin < t ? e.fin : t);
-    groups.forEach(function (g) {
+    var arts = rs.filter(function (r) { return r.vente && r.ouverte !== false; });
+    var artsH = '<div class="sec-h"><h3>Articles en vente</h3><button class="btn sm" data-act="open-art">Nouvel article</button></div>' +
+      (arts.length ? '<div class="list compact">' + arts.map(function (r) {
+        var tv = C.ventesArticle(S, r.id);
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + tv.qte + ' remis · encaissé ' + E(C.num(tv.paye)) + '</span></span><span class="right">' +
+          (tv.reste ? '<span class="s">Reste à encaisser</span><span class="amt">' + X(tv.reste) + '</span>' : tv.qte ? '<span class="pill ok">Tout payé</span>' : '') + '</span></button>';
+      }).join('') + '</div>' : '<p class="muted">Règlement intérieur, recueil de cantiques… Notez ici qui a pris un article et qui l\'a payé.</p>');
+    groups.forEach(function (g, gi) {
+      if (gi === 0) h += artsH;
       var list = rs.filter(g[1]); if (!list.length) return;
       h += '<h3>' + g[0] + '</h3><div class="list compact">' + list.map(function (r) {
         var tt = r.periode === 'duree' ? C.totaux(S, r, S.config.dateInitial, t) : C.totaux(S, r, e.debut, e.fin < t ? e.fin : t), b = r.periode === 'duree' ? 0 : (r.budgets || {})[e.id] || 0;
@@ -1922,17 +1978,20 @@ if (typeof module !== 'undefined') module.exports = Core;
     var h = '<div class="panel-h"><h2>' + (id ? E(r.nom) : 'Nouvelle rubrique') + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>';
     if (!id) return h + rubForm(id, r, e);
     var lib = r.periode === 'duree' ? 'de la campagne' : E(e.libelle);
-    h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
-    h += contributeurs(r);
-    h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
-    var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
+    if (r.vente) h += venteBloc(r);
+    else {
+      h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
+      h += contributeurs(r);
+      h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
+    }
+    var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length + (S.ventes || []).filter(function (x) { return x.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
     if (r.ouverte !== false) {
-      h += '<div class="card"><h3>Clôture</h3><p class="muted">Quand la collecte est terminée et la liste définitive envoyée, clôturez la rubrique : elle disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.</p>' +
+      h += '<div class="card"><h3>Clôture</h3><p class="muted">' + (r.vente ? 'Quand la vente est terminée et que tout est encaissé, clôturez l\'article : il disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.' : 'Quand la collecte est terminée et la liste définitive envoyée, clôturez la rubrique : elle disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.') + '</p>' +
         (sold ? '<p class="note">Le solde de ce fonds est encore de ' + X(sold) + '. Enregistrez d\'abord la remise de l\'enveloppe : une dépense imputée à cette rubrique.</p>' : '') +
-        '<button type="button" class="btn sm" data-act="clot-r" data-id="' + id + '">' + (ui.confirm === 'clot:' + id ? 'Confirmer la clôture' : 'Clôturer la rubrique') + '</button></div>';
+        '<button type="button" class="btn sm" data-act="clot-r" data-id="' + id + '">' + (ui.confirm === 'clot:' + id ? 'Confirmer la clôture' : r.vente ? 'Clôturer l\'article' : 'Clôturer la rubrique') + '</button></div>';
     } else h += '<div class="card"><p class="muted">Rubrique clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '.</p><button type="button" class="btn sm" data-act="rouv-r" data-id="' + id + '">Rouvrir la rubrique</button></div>';
-    if (!nOps) h += '<button type="button" class="btn sm danger" data-act="del-r" data-id="' + id + '">' + (ui.confirm === 'delr:' + id ? 'Confirmer la suppression' : 'Supprimer cette rubrique, qui n\'a aucune opération') + '</button>';
-    h += '<details class="more"><summary>Modifier la rubrique</summary>' + rubForm(id, r, e) + '</details>';
+    if (!nOps) h += '<button type="button" class="btn sm danger" data-act="del-r" data-id="' + id + '">' + (ui.confirm === 'delr:' + id ? 'Confirmer la suppression' : 'Supprimer ' + (r.vente ? 'cet article' : 'cette rubrique') + ', qui n\'a aucune opération') + '</button>';
+    h += '<details class="more"><summary>' + (r.vente ? 'Modifier l\'article (nom, prix habituel, réglages)' : 'Modifier la rubrique') + '</summary>' + rubForm(id, r, e) + '</details>';
     return h;
   }
 
@@ -1996,6 +2055,96 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '</div>';
     h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + '. Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
     return h;
+  }
+
+  /* ---------- Ventes d'articles ---------- */
+  var MODES3 = [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']];
+  function exemplaires(n) { return n + ' exemplaire' + (n > 1 ? 's' : ''); }
+  function venteDe(vid) { return (S.ventes || []).filter(function (x) { return x.id === vid; })[0]; }
+  /* La fiche d'un acheteur est repérée par « rubrique|clé de la personne ». */
+  function ligneVente(sid) {
+    var i = String(sid).indexOf('|'), rid = sid.slice(0, i), cle = sid.slice(i + 1);
+    return C.rub(S, rid) ? C.ventesArticle(S, rid).lignes.filter(function (l) { return l.cle === cle; })[0] : null;
+  }
+  /* Champs « Où est l'argent » d'une fiche : préfixe vt (remise payée tout de suite) ou vp (paiement). */
+  function payChamps(px) {
+    return segCtl(px + '-mode', '', MODES3, 'Où est l\'argent') +
+      '<div id="' + px + '-det-wrap" class="fld" hidden><label>Argent détenu par<input id="' + px + '-det" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-' + px + '-det">' + nameSugg(px + '-det', '') + '</div></div>';
+  }
+  /* Contrôle de ces champs ; renvoie { mode, det } ou null après avoir signalé ce qui manque. */
+  function payLu(f, px) {
+    var mo = f.querySelector('#' + px + '-mode').value, det = f.querySelector('#' + px + '-det').value.replace(/\s+/g, ' ').trim();
+    if (!mo) { toast('Précisez où est l\'argent : Espèces, Orange Money ou À recevoir.'); manque(f.querySelector('#' + px + '-mode').parentNode); return null; }
+    if (mo === 'AR' && !det) { toast('Indiquez qui détient l\'argent.'); manque(f.querySelector('#' + px + '-det')); return null; }
+    return mo === 'AR' ? { mode: 'AR', det: det } : { mode: mo };
+  }
+  /* Propositions sous le champ « Personne » : les adhérents qui correspondent, puis le choix « personne extérieure ». */
+  function achSugg(q, sel) {
+    var n = C.norm(q || ''); if (!n) return '';
+    if (sel && sel !== 'x') { var sm = C.membre(S, sel); return sm ? '<button type="button" class="sg on" data-act="vt-pick" data-id="' + sm.id + '">' + E(sm.nom) + '</button>' : ''; }
+    var toks = n.split(' ').filter(Boolean);
+    var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
+    var rank = function (m) { return C.norm(m.nom).indexOf(n) === 0 ? 0 : 1; };
+    return S.membres.filter(hit).sort(function (a, b) { return rank(a) - rank(b) || C.byName(a, b); }).slice(0, 6).map(function (m) { return '<button type="button" class="sg" data-act="vt-pick" data-id="' + m.id + '">' + E(m.nom) + '</button>'; }).join('') +
+      '<button type="button" class="sg new' + (sel === 'x' ? ' on' : '') + '" data-act="vt-ext">Personne extérieure : « ' + E(String(q).replace(/\s+/g, ' ').trim()) + ' »</button>';
+  }
+  function shArticle() {
+    return '<div class="panel-h"><h2>Nouvel article en vente</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<form class="form card" data-form="Art" data-id=""><label>Nom de l\'article<input id="a-nom" required autocomplete="off" placeholder="Ex. Règlement intérieur"></label>' +
+      '<label>Prix habituel (XAF)<input id="a-prix" inputmode="numeric" placeholder="Ex. 1 000"></label>' +
+      segCtl('a-type', '', [['chapelle', 'À la chapelle'], ['affecte', 'À reverser']], 'L\'argent des ventes revient') +
+      '<p class="muted">« À reverser » : la chapelle vend pour l\'association ou la paroisse. L\'argent encaissé est alors suivi à part, et son reversement s\'enregistre comme une dépense imputée à cet article.</p>' +
+      '<button class="btn primary wide" type="submit">Créer l\'article</button></form>';
+  }
+  function pilleVente(l) {
+    if (l.reste > 0) return '<span class="pill due">Doit ' + E(C.num(l.reste)) + '</span>';
+    if (l.reste < 0) return '<span class="pill late">Trop-perçu ' + E(C.num(-l.reste)) + '</span>';
+    return '<span class="pill ok">Payé</span>';
+  }
+  /* Partie « vente » de la fiche d'un article : totaux, remise à une personne, liste des personnes. */
+  function venteBloc(r) {
+    var tv = C.ventesArticle(S, r.id), px = r.montantDefaut || 0;
+    var h = '<p class="muted">Article en vente' + (px ? ' · prix habituel ' + X(px) : '') + ' · argent ' + (r.type === 'affecte' ? 'à reverser' : 'à la chapelle') + '</p>' +
+      '<div class="card"><div class="kv"><span>Exemplaires remis</span><span class="amt">' + tv.qte + '</span></div><div class="kv"><span>Total dû</span><span class="amt">' + X(tv.du) + '</span></div>' +
+      '<div class="kv"><span>Encaissé</span><span class="amt">' + X(tv.paye) + '</span></div><div class="kv strong"><span>Reste à encaisser</span><span class="amt">' + X(tv.reste) + '</span></div></div>';
+    if (r.ouverte !== false) h += '<form class="form card" data-form="Vt" data-id="' + r.id + '"><h3>Remettre l\'article à une personne</h3>' +
+      '<div class="grid2"><label>Date<input type="date" id="vt-date" value="' + C.today() + '" required></label><label>Quantité<input id="vt-q" inputmode="numeric" value="1"></label></div>' +
+      '<label>Personne<input id="vt-nom" autocomplete="off" placeholder="Adhérent, ou nom d\'une autre personne"></label><input type="hidden" id="vt-mem" value=""><div class="sugg" id="sg-vt-nom"></div>' +
+      '<label>Montant dû (XAF)<input id="vt-du" inputmode="numeric" data-auto="1" data-px="' + px + '" value="' + (px || '') + '"></label>' +
+      segCtl('vt-paye', '', [['non', 'Pas encore payé'], ['oui', 'Payé maintenant']], 'Paiement') +
+      '<div id="vt-pay-wrap" hidden>' + payChamps('vt') + '</div>' +
+      '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
+    h += '<div class="sec-h"><h3>Personnes</h3><span class="amt">' + tv.lignes.length + '</span></div>';
+    h += tv.lignes.length ? '<p class="muted">Touchez une personne pour enregistrer son paiement ou corriger.</p><div class="list">' + tv.lignes.map(function (l) {
+      return '<button class="row" data-act="open-ach" data-id="' + r.id + '" data-k="' + E(l.cle) + '"><span class="row-main"><span class="t">' + E(l.nom) + '</span><span class="s wrap">' +
+        (l.qte ? exemplaires(l.qte) + ' · dû ' + E(C.num(l.du)) : 'Aucun article noté') + (l.paye ? ' · payé ' + E(C.num(l.paye)) : '') + (l.membreId ? '' : ' · extérieur') + '</span></span>' + pilleVente(l) + '</button>';
+    }).join('') + '</div>' : '<p class="empty">Personne n\'a encore pris cet article.</p>';
+    return h;
+  }
+  function shAcheteur(sid) {
+    var rid = sid.slice(0, sid.indexOf('|')), r = C.rub(S, rid), l = ligneVente(sid);
+    var h = '<div class="panel-h"><h2>' + E(l.nom) + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<p class="muted">' + E(r.nom) + (l.membreId ? '' : ' · personne extérieure') + '</p>' +
+      '<div class="card"><div class="kv"><span>Exemplaires pris</span><span class="amt">' + l.qte + '</span></div><div class="kv"><span>Dû</span><span class="amt">' + X(l.du) + '</span></div>' +
+      '<div class="kv"><span>Payé</span><span class="amt">' + X(l.paye) + '</span></div><div class="kv strong"><span>' + (l.reste < 0 ? 'Trop-perçu' : 'Reste à payer') + '</span><span class="amt">' + X(Math.abs(l.reste)) + '</span></div></div>';
+    if (l.reste > 0) h += '<form class="form card" data-form="VtPay" data-id="' + E(sid) + '"><h3>Enregistrer un paiement</h3>' +
+      '<div class="grid2"><label>Date<input type="date" id="vp-date" value="' + C.today() + '" required></label><label>Montant (XAF)<input id="vp-mt" inputmode="numeric" value="' + l.reste + '"></label></div>' +
+      payChamps('vp') + '<button class="btn primary wide" type="submit">Enregistrer le paiement</button></form>';
+    h += '<h3>Articles pris</h3>' + (l.prises.length ? '<div class="list">' + l.prises.map(function (v) {
+      return '<button class="row" data-act="open-prise" data-id="' + v.id + '"><span class="row-main"><span class="t">' + C.frDate(v.date) + '</span><span class="s">' + exemplaires(v.qte) + '</span></span><span class="amt">' + E(C.num(v.du)) + '</span></button>';
+    }).join('') + '</div>' : '<p class="empty">Aucun article noté pour cette personne.</p>');
+    h += '<h3>Paiements</h3>' + (l.paiements.length ? '<div class="list">' + l.paiements.map(function (o) {
+      return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + C.frDate(o.date) + '</span><span class="s">' + (o.mode === 'OM' ? 'Orange Money' : o.mode === 'AR' ? 'détenu par ' + E(o.det || '?') : 'Espèces') + '</span></span><span class="amt in">+&nbsp;' + E(C.num(o.montant)) + '</span></button>';
+    }).join('') + '</div>' : '<p class="empty">Aucun paiement.</p>');
+    return h;
+  }
+  function shPrise(vid) {
+    var vt = venteDe(vid), r = C.rub(S, vt.rubriqueId), m = vt.membreId ? C.membre(S, vt.membreId) : null;
+    return '<div class="panel-h"><h2>Article pris</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<p class="muted">' + E(m ? m.nom : vt.nom) + ' · ' + E(r ? r.nom : '') + '</p>' +
+      '<form class="form card" data-form="VtEd" data-id="' + vid + '"><div class="grid2"><label>Date<input type="date" id="ve-date" value="' + E(vt.date) + '" required></label><label>Quantité<input id="ve-q" inputmode="numeric" value="' + vt.qte + '"></label></div>' +
+      '<label>Montant dû (XAF)<input id="ve-du" inputmode="numeric" value="' + vt.du + '"></label><button class="btn primary wide" type="submit">Enregistrer</button></form>' +
+      '<button type="button" class="btn sm danger" data-act="del-prise" data-id="' + vid + '">' + (ui.confirm === 'delv:' + vid ? 'Confirmer la suppression' : 'Supprimer cette remise') + '</button>';
   }
 
   /* ---------- Feuilles (op, séance) ---------- */
@@ -2084,7 +2233,11 @@ if (typeof module !== 'undefined') module.exports = Core;
   function renderSheet() {
     var sh = $('#sh');
     if (!ui.sheet) { sh.hidden = true; majBoutons(); return; }
-    var s = ui.sheet, html = s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : s.type === 'dm' ? shDetail(s.id) : shSeance(s.id);
+    var s = ui.sheet;
+    // Fiche d'un acheteur ou d'une remise qui n'existe plus (dernière ligne supprimée) : on revient à la fiche précédente
+    while (s && ((s.type === 'ach' && !ligneVente(s.id)) || (s.type === 'pri' && !venteDe(s.id)))) s = ui.sheet = s.retour || null;
+    if (!s) { sh.hidden = true; majBoutons(); return; }
+    var html = s.type === 'art' ? shArticle() : s.type === 'ach' ? shAcheteur(s.id) : s.type === 'pri' ? shPrise(s.id) : s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : s.type === 'dm' ? shDetail(s.id) : shSeance(s.id);
     $('#sh-in').innerHTML = html; repere($('#sh-in')); sh.classList.toggle('top', s.type === 'file'); sh.hidden = false; majBoutons();
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
@@ -2102,7 +2255,9 @@ if (typeof module !== 'undefined') module.exports = Core;
       (af ? '<h3>Objectifs des collectes</h3><p class="muted">Fonds affectés, comme l\'Opération construction. Ils ont leur propre objectif et ne sont pas comptés dans le budget de la chapelle.</p><div class="list fe-list">' + af + '</div>' : '') +
       '<button class="btn primary wide" type="submit">Enregistrer le budget</button></form>';
   }
-  function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; var back = ui.sheet && ui.sheet.retour; ui.sheet = back ? { type: back.type, id: back.id } : null; ui.confirm = null; renderSheet(); }
+  function closeSheet() { if (ui.sheet && ui.sheet.type === 'file') pret = null; ui.sheet = (ui.sheet && ui.sheet.retour) || null; ui.confirm = null; renderSheet(); }
+  /* Ouvre une fiche par-dessus celle qui est affichée : à la fermeture, on revient à la précédente. */
+  function openOver(type, id) { var prev = ui.sheet; openSheet(type, id); if (prev) ui.sheet.retour = prev; }
   function commit(msg) { save(); render(); if (msg) toast(msg); }
 
   /* ---------- Dictée intégrée (reconnaissance vocale du navigateur, en français) ---------- */
@@ -2335,7 +2490,19 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       ui.imp = null; ui.impTxt = ''; ui.impRub = null; resetPay('payL');
       commit((n || !nDep ? n + ' contribution' + (n > 1 ? 's' : '') : '') + (n && nDep ? ' et ' : '') + (nDep ? nDep + ' dépense' + (nDep > 1 ? 's' : '') : '') + ' enregistrée' + (n + nDep > 1 ? 's' : '') + '.' + lb); return;
     }
-    if (a === 'edit-op') { var ret = ui.sheet && ui.sheet.type === 'dm' ? { type: 'dm', id: ui.sheet.id } : null; openSheet('op', id); if (ret) ui.sheet.retour = ret; return; }
+    if (a === 'edit-op') { if (b.closest('#sh')) openOver('op', id); else openSheet('op', id); return; }
+    if (a === 'open-art') { openSheet('art', null); return; }
+    if (a === 'open-ach') { var oid = id + '|' + b.dataset.k; if (b.closest('#sh')) openOver('ach', oid); else openSheet('ach', oid); return; }
+    if (a === 'open-prise') { openOver('pri', id); return; }
+    if (a === 'vt-pick' || a === 'vt-ext') {
+      var vn = $('#vt-nom'), vm = $('#vt-mem'); if (!vn || !vm) return;
+      if (a === 'vt-pick') { var pm = C.membre(S, id); if (!pm) return; vn.value = pm.nom; vm.value = pm.id; } else vm.value = 'x';
+      vn.classList.remove('manque'); $('#sg-vt-nom').innerHTML = achSugg(vn.value, vm.value); return;
+    }
+    if (a === 'del-prise') {
+      if (ui.confirm !== 'delv:' + id) { ui.confirm = 'delv:' + id; renderSheet(); return; }
+      S.ventes = S.ventes.filter(function (x) { return x.id !== id; }); closeSheet(); commit('Remise supprimée'); return;
+    }
     if (a === 'detail-mode') { openSheet('dm', b.dataset.v); return; }
     if (a === 'del-op') {
       if (ui.confirm !== 'op:' + id) { ui.confirm = 'op:' + id; renderSheet(); return; }
@@ -2366,6 +2533,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (ui.confirm !== 'fus:' + id || ui.fusTarget !== tgt) { ui.confirm = 'fus:' + id; ui.fusTarget = tgt; renderSheet(); return; }
       var src = C.membre(S, id), dst = C.membre(S, tgt);
       S.operations.forEach(function (o) { if (o.membreId === id) o.membreId = tgt; });
+      (S.ventes || []).forEach(function (x) { if (x.membreId === id) x.membreId = tgt; });
       (src.inscrits || []).forEach(function (x) { dst.inscrits = dst.inscrits || []; if (dst.inscrits.indexOf(x) < 0) dst.inscrits.push(x); });
       S.membres = S.membres.filter(function (m) { return m.id !== id; });
       ui.sheet = { type: 'm', id: tgt }; ui.confirm = null; commit('Fiches fusionnées dans ' + dst.nom); return;
@@ -2509,7 +2677,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   function modifie(fm) {
     return Array.prototype.some.call(fm.querySelectorAll('input, textarea, select'), function (el) { return el.type !== 'file' && el._v0 !== undefined && el.value !== el._v0; });
   }
-  var CLE_NEUF = { M: '#m-nom', Rub: '#r-nom', Q: '#q-mt', Tr: '#t-mt', Rm: '#rm-mt', Se: '#s-date' };   // fiche de création : le champ qui suffit à la rendre enregistrable
+  var CLE_NEUF = { M: '#m-nom', Rub: '#r-nom', Q: '#q-mt', Tr: '#t-mt', Rm: '#rm-mt', Se: '#s-date', Art: '#a-nom' };   // fiche de création : le champ qui suffit à la rendre enregistrable
   function majBoutons() {
     var val = function (q) { var el = $(q); return el ? String(el.value || '').trim() : ''; };
     Array.prototype.forEach.call(document.querySelectorAll('#view form[data-form], #sh-in form[data-form]'), function (fm) {
@@ -2544,6 +2712,10 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.classList && t.classList.contains('bud-mt')) { var bs = 0; Array.prototype.forEach.call(document.querySelectorAll('.bud-mt[data-g="c"]'), function (i) { bs += amountIn(i.value); }); $('#bud-tot').textContent = C.xaf(bs); }
     else if (t.classList && t.classList.contains('p-sol')) { var ps = 0; Array.prototype.forEach.call(document.querySelectorAll('.p-sol'), function (i) { ps += amountIn(i.value); }); $('#p-tot').textContent = C.xaf(ps); }
     else if (t.id === 'o-det') { var sgo = $('#sg-o-det'); if (sgo) sgo.innerHTML = nameSugg('o-det', t.value); }
+    else if (t.id === 'vt-det' || t.id === 'vp-det') { var sgv = $('#sg-' + t.id); if (sgv) sgv.innerHTML = nameSugg(t.id, t.value); }
+    else if (t.id === 'vt-nom') { $('#vt-mem').value = ''; $('#sg-vt-nom').innerHTML = achSugg(t.value, ''); }
+    else if (t.id === 'vt-q') { var vdu = $('#vt-du'); if (vdu && vdu.dataset.auto && Number(vdu.dataset.px)) vdu.value = (Math.max(1, parseInt(t.value, 10) || 1)) * Number(vdu.dataset.px); }
+    else if (t.id === 'vt-du') t.removeAttribute('data-auto');
     else if (t.id === 'lot-det') { var sgl = $('#sg-lot-det'); if (sgl) sgl.innerHTML = nameSugg('lot-det', t.value); }
     else if (t.dataset && t.dataset.fe) { ui.fe[t.dataset.fe] = t.value; var ft = $('#fe-tot'); if (ft) ft.innerHTML = feTotal(); }
     else if (t.id === 'ct-e') ctCheck();
@@ -2577,6 +2749,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }
     else if (t.id === 'o-pay') { var ow = $('#o-det-wrap'); if (ow) ow.hidden = t.value !== 'AR'; }
+    else if (t.id === 'vt-mode' || t.id === 'vp-mode') { var vw = $('#' + t.id.slice(0, 2) + '-det-wrap'); if (vw) vw.hidden = t.value !== 'AR'; }
+    else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
     else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
     else if (t.id === 'e-taux') { var rt = C.rub(S, t.dataset.rub); if (rt) { rt.taux = amountIn(t.value); save(); toast(rt.taux ? 'Montant attendu par membre : ' + C.xaf(rt.taux) : 'Montant attendu retiré'); } }
     else if (t.id === 'e-delai') { var rd = C.rub(S, t.dataset.rub); if (rd) { rd.delai = t.value; save(); toast(t.value ? 'Délai enregistré : ' + C.frDate(t.value) : 'Délai retiré'); } }
@@ -2655,11 +2829,52 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       ui.sheet = { type: 'r', id: r.id }; commit('Rubrique enregistrée'); return;
     }
+    if (k === 'Art') {
+      var an = v('#a-nom').replace(/\s+/g, ' ').trim(), at = v('#a-type'); if (!an) return;
+      if (S.rubriques.some(function (x) { return C.norm(x.nom) === C.norm(an); })) { toast('Une rubrique ou un article porte déjà ce nom.'); manque($('#a-nom')); return; }
+      if (!at) { toast('Précisez à qui revient l\'argent des ventes.'); manque(f.querySelector('#a-type').parentNode); return; }
+      var ar = { id: C.uid(), nom: an, type: at, vente: true, budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: S.rubriques.length, montantDefaut: amountIn(v('#a-prix')), libDepense: '', liste: 'pd', collecte: 'nominative', periode: at === 'affecte' ? 'duree' : 'exercice' };
+      S.rubriques.push(ar); ui.sheet = { type: 'r', id: ar.id }; commit('Article créé : ' + an); return;
+    }
+    if (k === 'Vt') {
+      var vr = C.rub(S, id); if (!vr) return;
+      var vd = v('#vt-date'), vq = Math.max(1, parseInt(v('#vt-q'), 10) || 1), vnm = v('#vt-nom').replace(/\s+/g, ' ').trim(), vmm = v('#vt-mem'), vpy = v('#vt-paye');
+      if (!checkDate(vd)) return;
+      if (!vnm) { toast('Indiquez la personne qui prend l\'article.'); manque($('#vt-nom')); return; }
+      if (!vmm) {
+        var same = S.membres.filter(function (m) { return C.norm(m.nom) === C.norm(vnm); });
+        if (same.length === 1) vmm = same[0].id;
+        else { toast('Touchez le nom de l\'adhérent dans la liste, ou « Personne extérieure ».'); manque($('#vt-nom')); return; }
+      }
+      if (!v('#vt-du').trim()) { toast('Indiquez le montant dû.'); manque($('#vt-du')); return; }
+      var vdu2 = amountIn(v('#vt-du'));
+      if (!vpy) { toast('Précisez si l\'article est payé maintenant ou pas encore.'); manque(f.querySelector('#vt-paye').parentNode); return; }
+      var vpf = vpy === 'oui' && vdu2 ? payLu(f, 'vt') : null; if (vpy === 'oui' && vdu2 && !vpf) return;
+      var vmid = vmm !== 'x' ? vmm : null;
+      S.ventes.push({ id: C.uid(), rubriqueId: id, date: vd, membreId: vmid, nom: vmid ? '' : vnm, qte: vq, du: vdu2 });
+      if (vpf) { var vpo = { id: C.uid(), date: vd, sens: 'R', rubriqueId: id, membreId: vmid, montant: vdu2, libelle: vmid ? '' : vnm, mode: vpf.mode }; if (!vmid) vpo.acheteur = vnm; if (vpf.det) vpo.det = vpf.det; S.operations.push(vpo); }
+      commit('Remise enregistrée : ' + (vmid ? C.membre(S, vmid).nom : vnm) + (vpf ? ', payé' : vdu2 ? ', à payer ' + C.xaf(vdu2) : '')); return;
+    }
+    if (k === 'VtPay') {
+      var pl = ligneVente(id); if (!pl) return;
+      var pd = v('#vp-date'), pmt = amountIn(v('#vp-mt'));
+      if (!checkDate(pd)) return; if (!pmt) { toast('Indiquez le montant payé.'); manque($('#vp-mt')); return; }
+      var ppf = payLu(f, 'vp'); if (!ppf) return;
+      var ppo = { id: C.uid(), date: pd, sens: 'R', rubriqueId: id.slice(0, id.indexOf('|')), membreId: pl.membreId, montant: pmt, libelle: pl.membreId ? '' : pl.nom, mode: ppf.mode }; if (!pl.membreId) ppo.acheteur = pl.nom; if (ppf.det) ppo.det = ppf.det;
+      S.operations.push(ppo); commit('Paiement enregistré : ' + C.xaf(pmt)); return;
+    }
+    if (k === 'VtEd') {
+      var ev = venteDe(id); if (!ev) return;
+      if (!v('#ve-date')) return; if (!v('#ve-du').trim()) { toast('Indiquez le montant dû.'); manque($('#ve-du')); return; }
+      ev.date = v('#ve-date'); ev.qte = Math.max(1, parseInt(v('#ve-q'), 10) || 1); ev.du = amountIn(v('#ve-du'));
+      closeSheet(); commit('Remise modifiée'); return;
+    }
     if (k === 'Op') {
       var op = S.operations.filter(function (x) { return x.id === id; })[0]; if (!op) return;
       var od = v('#o-date'), om = amountIn(v('#o-mt')), opay = v('#o-pay') || 'E', odet = v('#o-det').replace(/\s+/g, ' ').trim();
       if (!checkDate(od)) return; if (!om) { toast('Indiquez le montant.'); return; }
-      if (v('#o-sens') === 'R' && !v('#o-mem') && (C.rub(S, v('#o-rub')) || {}).collecte !== 'globale') { toast('Un encaissement doit porter le nom de l\'adhérent.'); return; }
+      var orb = C.rub(S, v('#o-rub')) || {};
+      if (v('#o-sens') === 'R' && !v('#o-mem') && orb.collecte !== 'globale' && !(orb.vente && v('#o-lib').trim())) { toast(orb.vente ? 'Indiquez l\'adhérent, ou le nom de la personne extérieure dans « Motif ».' : 'Un encaissement doit porter le nom de l\'adhérent.'); return; }
       if (v('#o-sens') === 'R' && !v('#o-rub')) { toast('Un encaissement doit être rattaché à une rubrique.'); return; }
       if (v('#o-sens') === 'D' && !v('#o-rub') && !v('#o-lib').trim()) { toast('Indiquez le motif de la dépense.'); return; }
       if (opay === 'AR' && !odet) { toast('Indiquez qui détient l\'argent.'); manque($('#o-det')); return; }

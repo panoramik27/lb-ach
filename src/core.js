@@ -79,12 +79,12 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 12, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 13, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
     var ex = makeExercice(debutEccl(today()));
-    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [] };
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [] };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
@@ -106,7 +106,7 @@ var Core = (function () {
   }
   /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
   function repartir(st) {
-    st.operations = []; st.seances = []; st.trimestres = []; st.controles = [];
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.ventes = [];
     st.membres = st.membres.filter(function (m) { return !m.demo; });
     st.membres.forEach(function (m) { m.inscrits = []; });
     st.config.lastBackup = '';
@@ -166,6 +166,47 @@ var Core = (function () {
       else if ((o.mode || 'E') === mode) s += sgn(o);
     });
     return s;
+  }
+  /* ---------- Ventes d'articles ----------
+     Un article en vente est une rubrique marquée « vente ». st.ventes garde chaque remise d'exemplaires :
+     { id, rubriqueId, date, membreId | null, nom (personne extérieure), qte, du }.
+     Les paiements sont des encaissements ordinaires de cette rubrique : l'argent entre en caisse quand il est payé, pas avant. */
+  function cleAcheteur(membreId, nom) { return membreId ? 'm:' + membreId : 'x:' + norm(nom || ''); }
+  function ventesArticle(st, rid) {
+    var by = {}, ordre = [];
+    function ligne(membreId, nom) {
+      var k = cleAcheteur(membreId, nom);
+      if (!by[k]) { var m = membreId ? membre(st, membreId) : null; by[k] = { cle: k, membreId: m ? m.id : null, nom: m ? m.nom : (String(nom || '').trim() || 'Sans nom'), qte: 0, du: 0, paye: 0, prises: [], paiements: [] }; ordre.push(k); }
+      return by[k];
+    }
+    (st.ventes || []).forEach(function (v) { if (v.rubriqueId !== rid) return; var l = ligne(v.membreId, v.nom); l.qte += v.qte || 0; l.du += v.du || 0; l.prises.push(v); });
+    st.operations.forEach(function (o) {
+      if (o.rubriqueId !== rid || o.sens !== 'R' || o.lot || !valid(st, o)) return;
+      var l = ligne(o.membreId, o.acheteur || o.libelle); l.paye += o.montant; l.paiements.push(o);
+    });
+    var tot = { qte: 0, du: 0, paye: 0, reste: 0, nDoit: 0 };
+    var lignes = ordre.map(function (k) {
+      var l = by[k]; l.reste = l.du - l.paye;
+      l.prises.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      tot.qte += l.qte; tot.du += l.du; tot.paye += l.paye; if (l.reste > 0) { tot.reste += l.reste; tot.nDoit++; }
+      return l;
+    });
+    lignes.sort(function (a, b) { return (b.reste > 0) - (a.reste > 0) || byName(a, b); });
+    tot.lignes = lignes; return tot;
+  }
+  /* Articles ouverts où il reste de l'argent à encaisser. */
+  function ventesAEncaisser(st) {
+    return rubsOrdered(st).filter(function (r) { return r.vente && r.ouverte !== false; }).map(function (r) { var t = ventesArticle(st, r.id); return { r: r, reste: t.reste, n: t.nDoit }; }).filter(function (x) { return x.reste > 0; });
+  }
+  /* Articles pris par un adhérent, avec ce qu'il doit encore. */
+  function ventesMembre(st, mid) {
+    var out = [];
+    rubsOrdered(st).forEach(function (r) {
+      if (!r.vente) return;
+      var l = ventesArticle(st, r.id).lignes.filter(function (x) { return x.membreId === mid; })[0];
+      if (l && l.qte) out.push({ r: r, ligne: l });
+    });
+    return out;
   }
   /* Lignes qui composent un solde (espèces, Orange Money, à recevoir) : le calcul de soldeMode, opération par opération. */
   function detailMode(st, mode, dateIncl) {
@@ -243,6 +284,7 @@ var Core = (function () {
   /* Les sauvegardes acceptées sont au format courant (voir lisible) ; on complète seulement les champs absents. */
   function migrate(st) {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
+    st.ventes = st.ventes || [];   // 13 : articles en vente
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
     // 12 : rubriques rangées par ordre d'importance (inscription, assessment, retraite spirituelle…)
@@ -1004,7 +1046,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

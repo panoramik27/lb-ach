@@ -233,8 +233,9 @@ var Core = (function () {
     st.operations.forEach(function (o) { if (o.rubriqueId === r.id && valid(st, o) && o.date <= dateIncl && (!from || o.date >= from)) s += sgn(o); });
     return s;
   }
+  /* Argent mis à part dans la caisse : fonds affectés et ventes d'articles (qui restent hors du rapport du trésorier). */
   function fondsAffectes(st, dateIncl) {
-    return rubsOrdered(st).filter(function (r) { return r.type === 'affecte'; })
+    return rubsOrdered(st).filter(function (r) { return r.type === 'affecte' || r.vente; })
       .map(function (r) { return { rub: r, solde: soldeRubrique(st, r, dateIncl) }; })
       .filter(function (x) { return x.solde !== 0; });
   }
@@ -262,7 +263,7 @@ var Core = (function () {
   function analyseBudget(st, ex, dateIncl) {
     var rows = [], tb = 0, tr = 0, td = 0;
     rubsOrdered(st).forEach(function (r) {
-      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte') return;
+      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte' || r.vente) return;
       var t = totaux(st, r, ex.debut, dateIncl);
       rows.push({ nom: r.nom, nomD: r.libDepense || r.nom, budget: b, R: t.R, D: t.D }); tb += b; tr += t.R; td += t.D;
     });
@@ -342,8 +343,11 @@ var Core = (function () {
   function rapportMensuel(st, seId) {
     var se = st.seances.filter(function (s) { return s.id === seId; })[0];
     var prev = seancePrev(st, se);
-    var ouverture = prev ? soldeCaisse(st, prev.date) : (st.config.soldeInitial || 0);
-    var ops = prev ? opsPeriode(st, prev.date, se.date, true) : opsPeriode(st, st.config.dateInitial, se.date, false);
+    // Les ventes d'articles sont suivies à part : ni leurs encaissements, ni leurs reversements, ni leur argent ne figurent au rapport
+    var vts = st.rubriques.filter(function (r) { return r.vente; });
+    var horsVente = function (o) { return !vts.some(function (r) { return r.id === o.rubriqueId; }); };
+    var ouverture = prev ? soldeCaisse(st, prev.date) - vts.reduce(function (a, r) { return a + soldeRubrique(st, r, prev.date); }, 0) : (st.config.soldeInitial || 0);
+    var ops = (prev ? opsPeriode(st, prev.date, se.date, true) : opsPeriode(st, st.config.dateInitial, se.date, false)).filter(horsVente);
     var rubs = rubsOrdered(st), ch = st.config.chapelle;
     var recettes = [], depenses = [], autres = [], totR = 0, totD = 0;
 
@@ -412,7 +416,7 @@ var Core = (function () {
     // III. Solde
     var solde = ouverture + totR - totD;
     blocks.push({ t: 'h', num: 'III.', text: 'Solde en caisse', tail: [T(' (' + xaf(ouverture) + ' + ' + xaf(totR) + ' - ' + xaf(totD) + ') = '), T(xaf(solde), { b: true })] });
-    var fa = fondsAffectes(st, se.date);
+    var fa = fondsAffectes(st, se.date).filter(function (x) { return !x.rub.vente; });
     if (fa.length) {
       var somme = fa.reduce(function (s, x) { return s + x.solde; }, 0);
       var det = fa.map(function (x) { return x.rub.nom + ' ' + xaf(x.solde); }).join(' + ');
@@ -534,11 +538,63 @@ var Core = (function () {
     return out.join('\n');
   }
 
+  /* ---------- Listes d'un article en vente ---------- */
+  var VTIT = { doit: 'RESTE A PAYER', paye: 'PAIEMENTS RECUS', tous: 'POINT DES VENTES' };
+  var VNOM = { doit: 'Reste à payer ', paye: 'Ont payé ', tous: 'Point des ventes ' };
+  function dataVentes(st, rid, opts) {
+    opts = opts || {};
+    var f = VTIT[opts.filtre] ? opts.filtre : 'doit', tv = ventesArticle(st, rid);
+    var lignes = tv.lignes.filter(function (l) { return l.qte && (f === 'tous' || (f === 'doit' ? l.reste > 0 : l.reste <= 0)); }).sort(byName);
+    var t = { qte: 0, du: 0, paye: 0, reste: 0 };
+    lignes.forEach(function (l) { t.qte += l.qte; t.du += l.du; t.paye += l.paye; t.reste += Math.max(0, l.reste); });
+    return { r: rub(st, rid), f: f, date: opts.date || today(), lignes: lignes, t: t, tv: tv };
+  }
+  function etatVentes(st, rid, opts) {
+    var d = dataVentes(st, rid, opts), blocks = entete(st);
+    blocks.push(P([T(VTIT[d.f], { b: true, u: true })], 'center'));
+    blocks.push(P([T(caps(d.r.nom), { b: true, size: 13 })], 'center'));
+    blocks.push(P([T('Situation au ' + longDate(d.date))], 'center'));
+    if (d.r.montantDefaut) blocks.push(P([T('Prix de l\'exemplaire : ' + xaf(d.r.montantDefaut), { b: true })], 'center'));
+    blocks.push(gap(3));
+    if (!d.lignes.length) blocks.push(P([T(d.f === 'doit' ? 'Tout le monde a payé.' : d.f === 'paye' ? 'Aucun paiement complet à ce jour.' : 'Aucun exemplaire remis à ce jour.')]));
+    else if (d.f === 'paye') blocks.push({ t: 'table', caption: 'Ont payé', widths: [0.1, 0.5, 0.15, 0.25], align: ['center', 'left', 'center', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Payé (XAF)'],
+      body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.paye)]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.paye)] });
+    else blocks.push({ t: 'table', caption: d.f === 'doit' ? 'Reste à payer' : 'Exemplaires remis', widths: [0.08, 0.36, 0.12, 0.15, 0.14, 0.15], align: ['center', 'left', 'center', 'right', 'right', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+      body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.du), num(l.paye), num(Math.max(0, l.reste))]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.du), num(d.t.paye), num(d.t.reste)] });
+    blocks.push(gap(2));
+    blocks.push({ t: 'bullets', items: [
+      { level: 0, runs: [T('Exemplaires remis : '), T(String(d.tv.qte), { b: true })] },
+      { level: 0, runs: [T('Total encaissé : '), T(xaf(d.tv.paye), { b: true })] },
+      { level: 0, runs: [T('Reste à encaisser : '), T(xaf(d.tv.reste), { b: true }), T(d.tv.nDoit ? ' (' + d.tv.nDoit + ' personne' + (d.tv.nDoit > 1 ? 's' : '') + ')' : '')] }] });
+    blocks = blocks.concat(sigEtat(st));
+    return { title: VNOM[d.f] + d.r.nom, file: VNOM[d.f] + d.r.nom + ' ' + d.date, blocks: blocks, chiffres: d.t };
+  }
+  function texteVentes(st, rid, opts) {
+    var d = dataVentes(st, rid, opts), out = [];
+    out.push('*' + VTIT[d.f] + '*'); out.push('*' + caps(d.r.nom) + '*'); out.push(st.config.chapelle); out.push('Situation au ' + frDate(d.date));
+    if (d.r.montantDefaut) out.push('Prix de l\'exemplaire : ' + xaf(d.r.montantDefaut));
+    out.push('');
+    if (d.f === 'doit' && d.lignes.length) { out.push('Les personnes ci-dessous sont priées de régler leur exemplaire auprès du trésorier :'); out.push(''); }
+    if (!d.lignes.length) out.push(d.f === 'doit' ? 'Tout le monde a payé.' : d.f === 'paye' ? 'Aucun paiement complet à ce jour.' : 'Aucun exemplaire remis à ce jour.');
+    d.lignes.forEach(function (l, i) {
+      var q = l.qte > 1 ? ' (' + l.qte + ' exemplaires)' : '';
+      if (d.f === 'doit') out.push((i + 1) + '. ' + l.nom + q + ' : ' + num(l.reste) + (l.paye ? ' (déjà payé ' + num(l.paye) + ')' : ''));
+      else if (d.f === 'paye') out.push((i + 1) + '. ' + l.nom + q + ' : ' + num(l.paye));
+      else out.push((i + 1) + '. ' + l.nom + q + ' : ' + (l.reste > 0 ? (l.paye ? 'payé ' + num(l.paye) + ', reste ' : 'doit ') + num(l.reste) : 'payé'));
+    });
+    out.push('');
+    if (d.f === 'doit') out.push('*Reste à payer : ' + xaf(d.t.reste) + '*');
+    else if (d.f === 'paye') out.push('*Total payé : ' + xaf(d.t.paye) + '*');
+    else { out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste)); }
+    out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
+    return out.join('\n');
+  }
+
   /* ---------- Relevé d'un adhérent ---------- */
   function releveMembre(st, membreId, opts) {
     opts = opts || {};
     var m = membre(st, membreId), date = opts.date || today(), ex = exCourant(st);
-    var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { return o.membreId === m.id && o.sens === 'R'; }).sort(parRubrique(st));
+    var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { var r = rub(st, o.rubriqueId); return o.membreId === m.id && o.sens === 'R' && !(r && r.vente); }).sort(parRubrique(st));
     var tot = 0, parR = {};
     ops.forEach(function (o) { tot += o.montant; parR[o.rubriqueId] = (parR[o.rubriqueId] || 0) + o.montant; });
     var blocks = entete(st);
@@ -552,6 +608,14 @@ var Core = (function () {
       blocks.push(P([T('Récapitulatif par rubrique', { b: true, u: true })]));
       blocks.push({ t: 'bullets', items: rubsOrdered(st).filter(function (r) { return parR[r.id]; }).map(function (r) { return { level: 0, runs: [T(r.nom + ' : '), T(xaf(parR[r.id]), { b: true })] }; }) });
     } else blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
+    var vm = ventesMembre(st, m.id);
+    if (vm.length) {
+      var tv = { du: 0, paye: 0, reste: 0 };
+      vm.forEach(function (x) { tv.du += x.ligne.du; tv.paye += x.ligne.paye; tv.reste += x.ligne.reste; });
+      blocks.push(gap(2));
+      blocks.push({ t: 'table', caption: 'Articles pris', widths: [0.34, 0.12, 0.18, 0.18, 0.18], align: ['left', 'center', 'right', 'right', 'right'], head: ['Article', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+        body: vm.map(function (x) { return [x.r.nom, String(x.ligne.qte), num(x.ligne.du), num(x.ligne.paye), num(x.ligne.reste)]; }), foot: ['Total', '', num(tv.du), num(tv.paye), num(tv.reste)] });
+    }
     blocks = blocks.concat(sigEtat(st));
     return { title: 'Relevé ' + m.nom, file: 'Releve ' + m.nom + ' ' + date, blocks: blocks, chiffres: { total: tot } };
   }
@@ -566,7 +630,7 @@ var Core = (function () {
     rubsOrdered(st).forEach(function (r) {
       var t = totaux(st, r, ex.debut, date); if (!t.R && !t.D) return;
       tr += t.R; td += t.D;
-      body.push([r.nom + (r.type === 'affecte' ? ' (fonds affecté)' : ''), num(t.R), num(t.D), num(t.R - t.D)]);
+      body.push([r.nom + (r.vente ? ' (vente)' : r.type === 'affecte' ? ' (fonds affecté)' : ''), num(t.R), num(t.D), num(t.R - t.D)]);
     });
     var tf = totalFonctionnement(st, ex.debut, date);
     if (tf) { td += tf; body.push(['Fonctionnement', num(0), num(tf), num(-tf)]); }
@@ -580,7 +644,7 @@ var Core = (function () {
       { level: 1, runs: [T('en espèces : '), T(xaf(soldeMode(st, 'E', date)))] },
       { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; }));
     if (fa.length) {
-      items.push({ level: 0, runs: [T('Fonds affectés compris dans ce solde :')] });
+      items.push({ level: 0, runs: [T((fa.some(function (x) { return x.rub.vente; }) ? 'Fonds affectés et ventes d\'articles' : 'Fonds affectés') + ' compris dans ce solde :')] });
       fa.forEach(function (x) { items.push({ level: 1, runs: [T(x.rub.nom + ' : '), T(xaf(x.solde))] }); });
       items.push({ level: 0, runs: [T('Solde réel disponible : '), T(xaf(caisse - somme), { b: true })] });
     }
@@ -1063,7 +1127,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

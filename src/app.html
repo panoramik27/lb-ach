@@ -360,8 +360,9 @@ nav button.on { color: var(--accent); }
   }
   function pkData(c) {
     var k = c.kind, groups = [], title = 'Choisir la rubrique', search = false, open = openRubs(), all = C.rubsOrdered(S);
-    function ch(r) { return r.type !== 'affecte' && r.ouverte !== false; }
-    function af(r) { return r.type === 'affecte' && r.ouverte !== false; }
+    function ch(r) { return !r.vente && r.type !== 'affecte' && r.ouverte !== false; }
+    function af(r) { return !r.vente && r.type === 'affecte' && r.ouverte !== false; }
+    function av(r) { return r.vente && r.ouverte !== false; }
     function cl(r) { return r.ouverte === false; }
     function rg(titre, list, lf) { if (list.length) groups.push({ titre: titre, items: list.map(function (r) { return [r.id, lf ? lf(r) : r.nom]; }) }); }
     if (k === 'rubOpen' || k === 'rubAll') { var src = k === 'rubAll' ? all : open; rg('Rubriques de la chapelle', src.filter(ch)); rg('Fonds affectés', src.filter(af)); if (k === 'rubAll') rg('Clôturées', all.filter(function (r) { return cl(r) && clotRecente(r, ex()); })); }
@@ -369,7 +370,7 @@ nav button.on { color: var(--accent); }
       title = k === 'imp' ? 'Imputer la dépense à' : 'Rubrique ou imputation';
       groups.push({ titre: '', one: true, items: [['', 'Fonctionnement (besoins courants)']] });
       var s2 = k === 'imp' ? open : all, lf = function (r) { return r.libDepense || r.nom; };
-      rg('Rubriques de la chapelle', s2.filter(ch), k === 'imp' ? lf : null); rg('Fonds affectés', s2.filter(af)); if (k === 'impAll') rg('Clôturées', all.filter(cl));
+      rg('Rubriques de la chapelle', s2.filter(ch), k === 'imp' ? lf : null); rg('Fonds affectés', s2.filter(af)); rg('Articles en vente', s2.filter(av)); if (k === 'impAll') rg('Clôturées', all.filter(cl));
     }
     else if (k === 'seance') { title = 'Choisir la mensuelle'; groups.push({ titre: '', one: true, items: C.seancesSorted(S).slice().reverse().map(function (s) { return [s.id, C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date)]; }) }); }
     else {
@@ -772,7 +773,7 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
     if (id) {
-      var ops = S.operations.filter(function (o) { return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin; }).sort(C.parRubrique(S));
+      var ops = S.operations.filter(function (o) { var orr = C.rub(S, o.rubriqueId); return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin && !(orr && orr.vente); }).sort(C.parRubrique(S));
       var tot = ops.reduce(function (a, o) { return a + o.montant; }, 0), nAll = S.operations.filter(function (o) { return o.membreId === id; }).length + (S.ventes || []).filter(function (x) { return x.membreId === id; }).length;
       h += '<div class="sec-h"><h3>Versements ' + E(e.libelle) + '</h3><span class="amt">' + X(tot) + '</span></div>';
       h += ops.length ? '<div class="list">' + ops.map(function (o) { return opRow(o, 'rub'); }).join('') + '</div>' : '<p class="empty">Aucun versement sur l\'exercice.</p>';
@@ -1024,6 +1025,8 @@ nav button.on { color: var(--accent); }
     var h = '<p class="muted">Article en vente' + (px ? ' · prix habituel ' + X(px) : '') + ' · argent ' + (r.type === 'affecte' ? 'à reverser' : 'à la chapelle') + '</p>' +
       '<div class="card"><div class="kv"><span>Exemplaires remis</span><span class="amt">' + tv.qte + '</span></div><div class="kv"><span>Total dû</span><span class="amt">' + X(tv.du) + '</span></div>' +
       '<div class="kv"><span>Encaissé</span><span class="amt">' + X(tv.paye) + '</span></div><div class="kv strong"><span>Reste à encaisser</span><span class="amt">' + X(tv.reste) + '</span></div></div>';
+    if (tv.qte) h += '<h3>Listes</h3>' + segCtl('vf', ui.vFiltre || 'doit', [['doit', 'Pas encore payé'], ['paye', 'Ont payé'], ['tous', 'Tous']]) +
+      docBar('ventes', r.id) + '<button class="btn sm wide" data-act="wa" data-kind="ventes" data-id="' + r.id + '">Copier le texte pour WhatsApp</button>';
     if (r.ouverte !== false) h += '<form class="form card" data-form="Vt" data-id="' + r.id + '"><h3>Remettre l\'article à une personne</h3>' +
       '<div class="grid2"><label>Date<input type="date" id="vt-date" value="' + C.today() + '" required></label><label>Quantité<input id="vt-q" inputmode="numeric" value="1"></label></div>' +
       '<label>Personne<input id="vt-nom" autocomplete="off" placeholder="Adhérent, ou nom d\'une autre personne"></label><input type="hidden" id="vt-mem" value=""><div class="sugg" id="sg-vt-nom"></div>' +
@@ -1184,7 +1187,7 @@ nav button.on { color: var(--accent); }
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
   function shBudget() {
-    var e = ex(), rs = C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false; }), tot = 0;
+    var e = ex(), rs = C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false && !r.vente; }), tot = 0;
     var row = function (r) {
       var b = (r.budgets || {})[e.id] || 0, g = r.type === 'affecte' ? 'a' : 'c'; if (g === 'c') tot += b;
       return '<div class="fe-row bud-row"><span class="fe-n"><span class="t">' + E(r.nom) + '</span></span><input class="fe-mt bud-mt" data-rid="' + r.id + '" data-g="' + g + '" inputmode="numeric" value="' + (b || '') + '" placeholder="0" aria-label="Budget ' + E(r.nom) + '"></div>';
@@ -1312,6 +1315,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (kind === 'etat') { var rid = id === 'sel' ? ui.etat.rub : id; return C.etatRubrique(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) }); }
     if (kind === 'releve') return C.releveMembre(S, id === 'sel' ? ui.etat.membre : id);
     if (kind === 'passation') return C.passation(S, { entrant: ui.etat.entrant || '' });
+    if (kind === 'ventes') return C.etatVentes(S, id, { filtre: ui.vFiltre || 'doit' });
     return C.situation(S);
   }
   function syncRapportText() {
@@ -1509,12 +1513,12 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'doc' || a === 'wa') {
       if (b.closest('#view') || b.closest('#sh')) {
-        var em = $('#e-mem'), ep = $('#e-portee'), eo = $('#e-ordre'), en = $('#e-nat');
+        var em = $('#e-mem'), ep = $('#e-portee'), eo = $('#e-ordre'), en = $('#e-nat'), evf = $('#vf'); if (evf) ui.vFiltre = evf.value;
         if (em) ui.etat.membre = em.value; if (ep) ui.etat.portee = ep.value; if (eo) ui.etat.ordre = eo.value; if (en) ui.etat.nature = en.value;
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -1717,6 +1721,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }
     else if (t.id === 'o-pay') { var ow = $('#o-det-wrap'); if (ow) ow.hidden = t.value !== 'AR'; }
     else if (t.id === 'vt-mode' || t.id === 'vp-mode') { var vw = $('#' + t.id.slice(0, 2) + '-det-wrap'); if (vw) vw.hidden = t.value !== 'AR'; }
+    else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
     else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
     else if (t.id === 'e-taux') { var rt = C.rub(S, t.dataset.rub); if (rt) { rt.taux = amountIn(t.value); save(); toast(rt.taux ? 'Montant attendu par membre : ' + C.xaf(rt.taux) : 'Montant attendu retiré'); } }

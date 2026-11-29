@@ -1454,7 +1454,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261129-0e817be', VERSION_DATE = '29/11/2026';
+  var VERSION = '20261129-7246d48', VERSION_DATE = '29/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1604,7 +1604,9 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function nameSugg(fid, q) {
     var n = C.norm(q || ''), bur = detenteurs(), list;
-    if (!n || bur.some(function (d) { return C.norm(d.v) === n; })) list = bur;
+    // Nom déjà choisi ou tapé en entier : plus de propositions sous le champ
+    if (n && (bur.some(function (d) { return C.norm(d.v) === n; }) || S.membres.some(function (m) { return C.norm(m.nom) === n; }))) return '';
+    if (!n) list = bur;
     else {
       var toks = n.split(' ').filter(Boolean);
       var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
@@ -2170,8 +2172,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   /* Propositions sous le champ « Personne » : les adhérents qui correspondent, puis le choix « personne extérieure ». */
   function achSugg(q, sel) {
-    var n = C.norm(q || ''); if (!n) return '';
-    if (sel && sel !== 'x') { var sm = C.membre(S, sel); return sm ? '<button type="button" class="sg on" data-act="vt-pick" data-id="' + sm.id + '">' + E(sm.nom) + '</button>' : ''; }
+    var n = C.norm(q || ''); if (!n || sel) return '';   // rien à proposer une fois l'adhérent ou « Personne extérieure » choisi
     var toks = n.split(' ').filter(Boolean);
     var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
     var rank = function (m) { return C.norm(m.nom).indexOf(n) === 0 ? 0 : 1; };

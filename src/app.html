@@ -432,7 +432,9 @@ nav button.on { color: var(--accent); }
   }
   function nameSugg(fid, q) {
     var n = C.norm(q || ''), bur = detenteurs(), list;
-    if (!n || bur.some(function (d) { return C.norm(d.v) === n; })) list = bur;
+    // Nom déjà choisi ou tapé en entier : plus de propositions sous le champ
+    if (n && (bur.some(function (d) { return C.norm(d.v) === n; }) || S.membres.some(function (m) { return C.norm(m.nom) === n; }))) return '';
+    if (!n) list = bur;
     else {
       var toks = n.split(' ').filter(Boolean);
       var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
@@ -998,8 +1000,7 @@ nav button.on { color: var(--accent); }
   }
   /* Propositions sous le champ « Personne » : les adhérents qui correspondent, puis le choix « personne extérieure ». */
   function achSugg(q, sel) {
-    var n = C.norm(q || ''); if (!n) return '';
-    if (sel && sel !== 'x') { var sm = C.membre(S, sel); return sm ? '<button type="button" class="sg on" data-act="vt-pick" data-id="' + sm.id + '">' + E(sm.nom) + '</button>' : ''; }
+    var n = C.norm(q || ''); if (!n || sel) return '';   // rien à proposer une fois l'adhérent ou « Personne extérieure » choisi
     var toks = n.split(' ').filter(Boolean);
     var hit = function (m) { var nm = ' ' + C.norm(m.nom); return toks.every(function (t) { return nm.indexOf(' ' + t) >= 0; }) || nm.indexOf(n) >= 0; };
     var rank = function (m) { return C.norm(m.nom).indexOf(n) === 0 ? 0 : 1; };

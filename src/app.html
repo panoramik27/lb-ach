@@ -179,6 +179,7 @@ details.more.card summary { padding-block: 0; }
 .imp-row .brut { font-size: 13px; color: var(--muted); }
 .imp-f { display: grid; grid-template-columns: 1fr 120px; gap: 8px; }
 .imp-f > * { min-width: 0; }
+.imp-row.manque { box-shadow: inset 3px 0 0 var(--out); padding-left: 8px; }
 details.acc { border-top: 1px solid var(--line); }
 .list > details.acc:first-child { border-top: 0; }
 details.acc summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; }
@@ -1030,12 +1031,37 @@ nav button.on { color: var(--accent); }
       segCtl('vt-paye', '', [['non', 'Pas encore payé'], ['oui', 'Payé maintenant']], 'Paiement') +
       '<div id="vt-pay-wrap" hidden>' + payChamps('vt') + '</div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
+    if (r.ouverte !== false) h += collerVentes(r);
     h += '<div class="sec-h"><h3>Personnes</h3><span class="amt">' + tv.lignes.length + '</span></div>';
     h += tv.lignes.length ? '<p class="muted">Touchez une personne pour enregistrer son paiement ou corriger.</p><div class="list">' + tv.lignes.map(function (l) {
       return '<button class="row" data-act="open-ach" data-id="' + r.id + '" data-k="' + E(l.cle) + '"><span class="row-main"><span class="t">' + E(l.nom) + '</span><span class="s wrap">' +
         (l.qte ? exemplaires(l.qte) + ' · dû ' + E(C.num(l.du)) : 'Aucun article noté') + (l.paye ? ' · payé ' + E(C.num(l.paye)) : '') + (l.membreId ? '' : ' · extérieur') + '</span></span>' + pilleVente(l) + '</button>';
     }).join('') + '</div>' : '<p class="empty">Personne n\'a encore pris cet article.</p>';
     return h;
+  }
+  /* Plusieurs personnes d'un coup : liste collée, contrôlée ligne par ligne, enregistrée « pas encore payé ». */
+  function collerVentes(r) {
+    var vl = ui.vl && ui.vl.rid === r.id ? ui.vl : null;
+    if (!vl) return '<details class="more card"' + (ui.vlOpen === r.id ? ' open' : '') + '><summary>Coller une liste de personnes</summary>' +
+      '<p class="muted">Une personne par ligne. Ajoutez le montant dû en fin de ligne s\'il diffère du prix habituel. Les personnes de la liste n\'ont pas encore payé.</p>' +
+      '<label>Liste<textarea id="vl-txt" rows="5" placeholder="NKOM Martin&#10;YEM YEM Jérôme 2000"></textarea></label>' +
+      '<button type="button" class="btn wide" data-act="vl-an" data-id="' + r.id + '">Analyser la liste</button></details>';
+    var n = vl.rows.length, tot = vl.rows.reduce(function (a, x) { return a + (x.du || 0); }, 0);
+    var h = '<div class="card"><h3>Liste à enregistrer</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant d\'avoir touché le bouton vert.</p>' +
+      '<label>Date de la remise<input type="date" id="vl-date" value="' + E(vl.date) + '"></label>';
+    vl.rows.forEach(function (x, i) {
+      var m = x.membreId ? C.membre(S, x.membreId) : null, pill;
+      if (m) pill = '<span class="pill ok">Adhérent : ' + E(m.nom) + '</span>';
+      else if (x.ext) pill = '<span class="pill">Personne extérieure</span>';
+      else pill = '<span class="pill due">À vérifier</span>';
+      h += '<div class="imp-row" data-vl-i="' + i + '"><div class="brut">« ' + E(x.brut) + ' » ' + pill + '</div>';
+      if (!m && !x.ext) h += '<p class="muted">Touchez l\'adhérent concerné, ou « Personne extérieure ».</p>';
+      h += '<div class="sugg">' + (x.sugg || []).map(function (id) { var sm = C.membre(S, id); return sm ? '<button type="button" class="sg' + (x.membreId === id ? ' on' : '') + '" data-act="vl-pick" data-i="' + i + '" data-id="' + id + '">' + E(sm.nom) + '</button>' : ''; }).join('') +
+        '<button type="button" class="sg new' + (x.ext ? ' on' : '') + '" data-act="vl-ext" data-i="' + i + '">Personne extérieure : « ' + E(x.nom) + ' »</button></div>' +
+        '<label>Montant dû (XAF)<input data-vl-du="' + i + '" inputmode="numeric" value="' + (x.du || '') + '"></label></div>';
+    });
+    return h + '<button type="button" class="btn primary wide" data-act="vl-ok" data-id="' + r.id + '">Enregistrer ' + n + ' remise' + (n > 1 ? 's' : '') + ' · ' + X(tot) + '</button>' +
+      '<button type="button" class="btn wide" data-act="vl-cancel">Annuler, ne rien enregistrer</button></div>';
   }
   function shAcheteur(sid) {
     var rid = sid.slice(0, sid.indexOf('|')), r = C.rub(S, rid), l = ligneVente(sid);
@@ -1410,6 +1436,29 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (a === 'open-art') { openSheet('art', null); return; }
     if (a === 'open-ach') { var oid = id + '|' + b.dataset.k; if (b.closest('#sh')) openOver('ach', oid); else openSheet('ach', oid); return; }
     if (a === 'open-prise') { openOver('pri', id); return; }
+    if (a === 'vl-an') {
+      var vr0 = C.rub(S, id), vtx = $('#vl-txt') ? $('#vl-txt').value : '';
+      var vrows = C.parseVentes(S, vtx, vr0 ? vr0.montantDefaut : 0);
+      if (!vrows.length) { toast('Collez d\'abord la liste : une personne par ligne.'); manque($('#vl-txt')); return; }
+      ui.vl = { rid: id, date: C.today(), rows: vrows, txt: vtx }; renderSheet(); return;
+    }
+    if (a === 'vl-pick' || a === 'vl-ext') {
+      var vx = ui.vl && ui.vl.rows[Number(b.dataset.i)]; if (!vx) return;
+      if (a === 'vl-pick') { vx.membreId = b.dataset.id; vx.ext = false; } else { vx.membreId = ''; vx.ext = true; }
+      renderSheet(); return;
+    }
+    if (a === 'vl-cancel') { var vrid = ui.vl && ui.vl.rid; ui.vl = null; ui.vlOpen = vrid; renderSheet(); toast('Liste annulée : rien n\'a été enregistré.'); return; }
+    if (a === 'vl-ok') {
+      var vl = ui.vl; if (!vl || vl.rid !== id) return;
+      if (!checkDate(vl.date)) return;
+      var vk = vl.rows.map(function (x, i) { return !x.membreId && !x.ext ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (vk.length) { toast('Choisissez l\'adhérent ou « Personne extérieure » pour les lignes « À vérifier ».'); manque(document.querySelector('[data-vl-i="' + vk[0] + '"]')); return; }
+      var v0 = vl.rows.map(function (x, i) { return x.du > 0 ? -1 : i; }).filter(function (i) { return i >= 0; });
+      if (v0.length) { toast('Indiquez le montant dû de chaque personne.'); manque(document.querySelector('[data-vl-du="' + v0[0] + '"]')); return; }
+      vl.rows.forEach(function (x) { S.ventes.push({ id: C.uid(), rubriqueId: id, date: vl.date, membreId: x.membreId || null, nom: x.membreId ? '' : x.nom, qte: 1, du: x.du }); });
+      var vn = vl.rows.length, vt = vl.rows.reduce(function (s2, x) { return s2 + x.du; }, 0);
+      ui.vl = null; ui.vlOpen = null; commit(vn + ' remise' + (vn > 1 ? 's' : '') + ' enregistrée' + (vn > 1 ? 's' : '') + ', à payer ' + C.xaf(vt)); return;
+    }
     if (a === 'vt-pick' || a === 'vt-ext') {
       var vn = $('#vt-nom'), vm = $('#vt-mem'); if (!vn || !vm) return;
       if (a === 'vt-pick') { var pm = C.membre(S, id); if (!pm) return; vn.value = pm.nom; vm.value = pm.id; } else vm.value = 'x';
@@ -1632,6 +1681,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'vt-nom') { $('#vt-mem').value = ''; $('#sg-vt-nom').innerHTML = achSugg(t.value, ''); }
     else if (t.id === 'vt-q') { var vdu = $('#vt-du'); if (vdu && vdu.dataset.auto && Number(vdu.dataset.px)) vdu.value = (Math.max(1, parseInt(t.value, 10) || 1)) * Number(vdu.dataset.px); }
     else if (t.id === 'vt-du') t.removeAttribute('data-auto');
+    else if (t.dataset && t.dataset.vlDu !== undefined && ui.vl) { ui.vl.rows[Number(t.dataset.vlDu)].du = amountIn(t.value); var vb = document.querySelector('[data-act="vl-ok"]'); if (vb) { var vs = ui.vl.rows.reduce(function (a, x) { return a + (x.du || 0); }, 0), vnn = ui.vl.rows.length; vb.textContent = 'Enregistrer ' + vnn + ' remise' + (vnn > 1 ? 's' : '') + ' · ' + C.xaf(vs); } }
+    else if (t.id === 'vl-date' && ui.vl) ui.vl.date = t.value;
     else if (t.id === 'lot-det') { var sgl = $('#sg-lot-det'); if (sgl) sgl.innerHTML = nameSugg('lot-det', t.value); }
     else if (t.dataset && t.dataset.fe) { ui.fe[t.dataset.fe] = t.value; var ft = $('#fe-tot'); if (ft) ft.innerHTML = feTotal(); }
     else if (t.id === 'ct-e') ctCheck();

@@ -817,6 +817,23 @@ var Core = (function () {
     });
   }
 
+  /* Liste collée de personnes qui ont pris un article : une personne par ligne, montant dû facultatif en fin de ligne.
+     Un nom qui ne correspond pas sûrement à un adhérent reste à vérifier : adhérent proposé ou personne extérieure. */
+  function parseVentes(st, texte, prix) {
+    return String(texte || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var sans = l.replace(/^\s*(?:\d{1,3}\s*[.)\-]|\d{1,3}\s+(?=[A-Za-zÀ-ÿ])|[-•*–])\s*/, '');
+      var p = parseMontant(sans.replace(/\s*(?:F\s*CFA|FCFA|XAF|francs?|F)\s*$/i, ''));
+      var nom = (p ? p.reste : sans).replace(/[;:=\-–,]+\s*$/, '').replace(/\s+/g, ' ').trim();
+      if (!/[A-Za-zÀ-ÿ]/.test(nom)) return null;
+      var toks = nom.split(' ').map(norm).filter(function (t) { return t && STOP.indexOf(t) < 0; });
+      // Adhérent retenu d'office seulement si le nom de famille est écrit pareil ; sinon il est proposé, à confirmer
+      var mm = matchMembre(st, nom), fm = trouveMembre(st, toks), sg = (fm ? fm.sugg : []).slice();
+      if (fm && fm.m && sg.indexOf(fm.m.id) < 0) sg.unshift(fm.m.id);
+      if (mm) { sg = sg.filter(function (id) { return id !== mm.id; }); sg.unshift(mm.id); }
+      return { brut: l, nom: nom, du: p ? p.montant : (prix || 0), membreId: mm ? mm.id : '', ext: false, sugg: sg.slice(0, 3) };
+    }).filter(Boolean);
+  }
+
   /* ---------- Dictée et listes : analyse du texte ---------- */
   var NW = { zero: 0, 'zéro': 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
     vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000 };
@@ -1046,7 +1063,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

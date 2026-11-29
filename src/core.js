@@ -545,9 +545,10 @@ var Core = (function () {
     opts = opts || {};
     var f = VTIT[opts.filtre] ? opts.filtre : 'doit', tv = ventesArticle(st, rid);
     var lignes = tv.lignes.filter(function (l) { return l.qte && (f === 'tous' || (f === 'doit' ? l.reste > 0 : l.reste <= 0)); }).sort(byName);
-    var t = { qte: 0, du: 0, paye: 0, reste: 0 };
+    var t = { qte: 0, du: 0, paye: 0, reste: 0 }, r = rub(st, rid);
     lignes.forEach(function (l) { t.qte += l.qte; t.du += l.du; t.paye += l.paye; t.reste += Math.max(0, l.reste); });
-    return { r: rub(st, rid), f: f, date: opts.date || today(), lignes: lignes, t: t, tv: tv };
+    var rev = st.operations.filter(function (o) { return o.rubriqueId === rid && o.sens === 'D' && valid(st, o); }).reduce(function (a, o) { return a + o.montant; }, 0);
+    return { r: r, f: f, date: opts.date || today(), lignes: lignes, t: t, tv: tv, rev: rev, ben: r.type === 'affecte' ? (r.beneficiaire || '') : '' };
   }
   function etatVentes(st, rid, opts) {
     var d = dataVentes(st, rid, opts), blocks = entete(st);
@@ -557,15 +558,18 @@ var Core = (function () {
     if (d.r.montantDefaut) blocks.push(P([T('Prix de l\'exemplaire : ' + xaf(d.r.montantDefaut), { b: true })], 'center'));
     blocks.push(gap(3));
     if (!d.lignes.length) blocks.push(P([T(d.f === 'doit' ? 'Tout le monde a payé.' : d.f === 'paye' ? 'Aucun paiement complet à ce jour.' : 'Aucun exemplaire remis à ce jour.')]));
-    else if (d.f === 'paye') blocks.push({ t: 'table', caption: 'Ont payé', widths: [0.1, 0.5, 0.15, 0.25], align: ['center', 'left', 'center', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Payé (XAF)'],
+    else if (d.f === 'paye') blocks.push({ t: 'table', caption: 'Ont payé', widths: [0.08, 0.5, 0.17, 0.25], align: ['center', 'left', 'center', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Payé (XAF)'],
       body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.paye)]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.paye)] });
-    else blocks.push({ t: 'table', caption: d.f === 'doit' ? 'Reste à payer' : 'Exemplaires remis', widths: [0.08, 0.36, 0.12, 0.15, 0.14, 0.15], align: ['center', 'left', 'center', 'right', 'right', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+    else blocks.push({ t: 'table', caption: d.f === 'doit' ? 'Reste à payer' : 'Exemplaires remis', widths: [0.07, 0.33, 0.17, 0.15, 0.13, 0.15], align: ['center', 'left', 'center', 'right', 'right', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
       body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.du), num(l.paye), num(Math.max(0, l.reste))]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.du), num(d.t.paye), num(d.t.reste)] });
     blocks.push(gap(2));
     blocks.push({ t: 'bullets', items: [
       { level: 0, runs: [T('Exemplaires remis : '), T(String(d.tv.qte), { b: true })] },
       { level: 0, runs: [T('Total encaissé : '), T(xaf(d.tv.paye), { b: true })] },
-      { level: 0, runs: [T('Reste à encaisser : '), T(xaf(d.tv.reste), { b: true }), T(d.tv.nDoit ? ' (' + d.tv.nDoit + ' personne' + (d.tv.nDoit > 1 ? 's' : '') + ')' : '')] }] });
+      { level: 0, runs: [T('Reste à encaisser : '), T(xaf(d.tv.reste), { b: true }), T(d.tv.nDoit ? ' (' + d.tv.nDoit + ' personne' + (d.tv.nDoit > 1 ? 's' : '') + ')' : '')] }]
+      .concat(d.f === 'tous' && d.r.type === 'affecte' ? [
+        { level: 0, runs: [T('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : '), T(xaf(d.rev), { b: true })] },
+        { level: 0, runs: [T('Reste à reverser : '), T(xaf(d.tv.paye - d.rev), { b: true })] }] : []) });
     blocks = blocks.concat(sigEtat(st));
     return { title: VNOM[d.f] + d.r.nom, file: VNOM[d.f] + d.r.nom + ' ' + d.date, blocks: blocks, chiffres: d.t };
   }
@@ -585,7 +589,10 @@ var Core = (function () {
     out.push('');
     if (d.f === 'doit') out.push('*Reste à payer : ' + xaf(d.t.reste) + '*');
     else if (d.f === 'paye') out.push('*Total payé : ' + xaf(d.t.paye) + '*');
-    else { out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste)); }
+    else {
+      out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste));
+      if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('Reste à reverser : ' + xaf(d.tv.paye - d.rev)); }
+    }
     out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
     return out.join('\n');
   }
@@ -613,7 +620,7 @@ var Core = (function () {
       var tv = { du: 0, paye: 0, reste: 0 };
       vm.forEach(function (x) { tv.du += x.ligne.du; tv.paye += x.ligne.paye; tv.reste += x.ligne.reste; });
       blocks.push(gap(2));
-      blocks.push({ t: 'table', caption: 'Articles pris', widths: [0.34, 0.12, 0.18, 0.18, 0.18], align: ['left', 'center', 'right', 'right', 'right'], head: ['Article', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+      blocks.push({ t: 'table', caption: 'Articles pris', widths: [0.31, 0.17, 0.18, 0.16, 0.18], align: ['left', 'center', 'right', 'right', 'right'], head: ['Article', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
         body: vm.map(function (x) { return [x.r.nom, String(x.ligne.qte), num(x.ligne.du), num(x.ligne.paye), num(x.ligne.reste)]; }), foot: ['Total', '', num(tv.du), num(tv.paye), num(tv.reste)] });
     }
     blocks = blocks.concat(sigEtat(st));

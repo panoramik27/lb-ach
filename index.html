@@ -941,9 +941,11 @@ var Core = (function () {
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
       .sort(function (a, b) { return (a.relance ? 1 : 0) - (b.relance ? 1 : 0) || byName(a.m, b.m); });
   }
-  function phraseDelai(r) {
-    if (!r.delai) return 'Les contributions « ' + r.nom + ' » sont en cours.';
-    return r.delai < today() ? 'Le délai des contributions « ' + r.nom + ' » était fixé au ' + frDate(r.delai) + '.' : 'Les contributions « ' + r.nom + ' » se clôturent le ' + frDate(r.delai) + '.';
+  /* gras : objet et date entourés d'astérisques, que WhatsApp affiche en gras (pas dans un SMS). */
+  function phraseDelai(r, gras) {
+    var g = function (t) { return gras ? '*' + t + '*' : t; };
+    if (!r.delai) return 'Les contributions « ' + g(r.nom) + ' » sont en cours.';
+    return r.delai < today() ? 'Le délai des contributions « ' + g(r.nom) + ' » était fixé au ' + g(frDate(r.delai)) + '.' : 'Les contributions « ' + g(r.nom) + ' » se clôturent le ' + g(frDate(r.delai)) + '.';
   }
   /* SMS : caractères hors de l'alphabet des SMS remplacés, pour payer le moins de SMS possible. */
   function gsm7(t) {
@@ -953,7 +955,7 @@ var Core = (function () {
   /* Message privé de relance, au nom de l'adhérent. */
   function messageRelance(st, rid, mid, sms) {
     var r = rub(st, rid), m = membre(st, mid), x = aRelancer(st, rid).filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
-    var l = ['Bonjour frère ' + m.nom + ',', phraseDelai(r)];
+    var l = ['Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
     l.push('Merci de vous rapprocher du trésorier.');
@@ -966,15 +968,15 @@ var Core = (function () {
     opts = opts || {};
     var r = rub(st, rid), list = aRelancer(st, rid, opts), passe = r.delai && r.delai < today(), out = [];
     out.push('*RAPPEL*'); out.push('*' + caps(r.nom) + '*'); out.push(st.config.chapelle); out.push('');
-    out.push(phraseDelai(r));
+    out.push(phraseDelai(r, true));
     if (r.taux) out.push('Montant attendu par membre : ' + xaf(r.taux) + '.');
     out.push('');
     var fin = 'se rapprocher du trésorier' + (r.delai && !passe ? ' avant cette date.' : '.');
     if (opts.noms && list.length) {
-      out.push('Sauf erreur de notre part, les frères suivants n\'ont pas encore ' + (r.taux ? 'versé toute leur contribution' : 'contribué') + ' :');
+      out.push('Sauf erreur de notre part, les membres suivants n\'ont pas encore ' + (r.taux ? 'versé toute leur contribution' : 'contribué') + ' :');
       list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
       out.push(''); out.push('Ils sont priés de ' + fin);
-    } else out.push('Les frères qui n\'ont pas encore contribué sont priés de ' + fin);
+    } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
     out.push('Merci à tous ceux qui ont déjà contribué.');
     out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
     return out.join('\n');
@@ -1539,7 +1541,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-c479ef5', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-31b0347', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */

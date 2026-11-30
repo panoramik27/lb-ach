@@ -654,7 +654,9 @@ var Core = (function () {
   /* Message privé de relance, au nom de l'adhérent. */
   function messageRelance(st, rid, mid, sms) {
     var r = rub(st, rid), m = membre(st, mid), x = aRelancer(st, rid).filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
-    var l = ['Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
+    // Le président du bureau en cours est salué par sa fonction ; le reste du message est le même
+    var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
+    var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
     l.push('Merci de vous rapprocher du trésorier.');

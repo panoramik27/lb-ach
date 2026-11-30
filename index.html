@@ -1541,7 +1541,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-31b0347', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-66270ac', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2267,7 +2267,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       h += '<button class="btn" data-act="restore-cancel">Annuler</button>';
     }
     h += '</div>';
-    h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + '. Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
+    h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + ' (' + E(VERSION.split('-').pop()) + '). Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
     return h;
   }
 

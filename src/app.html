@@ -65,6 +65,8 @@ button.kv .amt::after { content: "›"; display: inline-block; margin-left: 8px;
 .row .amt { font-weight: 600; white-space: nowrap; }
 .row.rl { cursor: default; }
 .row.rl .btn { flex: none; text-decoration: none; }
+a.btn, a.btn:visited { color: var(--ink); text-decoration: none; }
+a.btn.primary, a.btn.primary:visited { color: var(--accent-ink); }
 .in { color: var(--in); } .out { color: var(--out); }
 .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
 .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }

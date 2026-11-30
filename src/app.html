@@ -1011,7 +1011,7 @@ nav button.on { color: var(--accent); }
       h += '<button class="btn" data-act="restore-cancel">Annuler</button>';
     }
     h += '</div>';
-    h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + '. Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
+    h += '<div class="card"><h3>Application</h3><p class="muted">LB ACH, version du ' + VERSION_DATE + ' (' + E(VERSION.split('-').pop()) + '). Les données restent sur ce téléphone, rien n\'est envoyé sur internet.</p><p class="muted" id="app-etat">' + E(appEtatTxt()) + '</p><button class="btn sm" data-act="maj">Vérifier les mises à jour</button></div>';
     return h;
   }
 

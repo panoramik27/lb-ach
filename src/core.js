@@ -650,7 +650,8 @@ var Core = (function () {
   function joursAvant(iso, n) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - n)).toISOString().slice(0, 10); }
   function datesRelance(r) {
     if (!r.delai) return [];
-    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n > 0; }).sort(function (a, b) { return b - a; })
+    // 0 = le jour même du délai
+    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n >= 0; }).sort(function (a, b) { return b - a; })
       .map(function (n, i) { return { n: i + 1, jours: n, date: joursAvant(r.delai, n) }; });
   }
   /* Relance en cours : la dernière date prévue déjà atteinte, tant que le délai n'est pas dépassé. */

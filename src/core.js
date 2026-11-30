@@ -628,13 +628,13 @@ var Core = (function () {
     if (d.length === 9) d = '237' + d;
     return /^237[236]\d{8}$/.test(d) ? d : '';
   }
-  /* Adhérents (tous, ou les seuls inscrits de l'exercice) qui n'ont rien versé à la rubrique, ou moins que le montant attendu par membre. */
+  /* Tous les adhérents, inscrits ou non, qui n'ont rien versé à la rubrique, ou moins que le montant attendu par membre. */
   function aRelancer(st, rid, opts) {
     opts = opts || {};
     var r = rub(st, rid), e = exCourant(st), p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: '9999-12-31' } : e, tot = {}, rel = {};
     st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date >= p.debut && o.date <= p.fin) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; });
     (st.relances || []).forEach(function (x) { if (x.rubriqueId === rid) rel[x.membreId] = x; });
-    return st.membres.filter(function (m) { return opts.inscrits ? (m.inscrits || []).indexOf(e.id) >= 0 : true; }).map(function (m) {
+    return st.membres.map(function (m) {
       var v = tot[m.id] || 0;
       return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rel[m.id] || null };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })

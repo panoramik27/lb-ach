@@ -928,13 +928,13 @@ var Core = (function () {
     if (d.length === 9) d = '237' + d;
     return /^237[236]\d{8}$/.test(d) ? d : '';
   }
-  /* Adhérents (tous, ou les seuls inscrits de l'exercice) qui n'ont rien versé à la rubrique, ou moins que le montant attendu par membre. */
+  /* Tous les adhérents, inscrits ou non, qui n'ont rien versé à la rubrique, ou moins que le montant attendu par membre. */
   function aRelancer(st, rid, opts) {
     opts = opts || {};
     var r = rub(st, rid), e = exCourant(st), p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: '9999-12-31' } : e, tot = {}, rel = {};
     st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date >= p.debut && o.date <= p.fin) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; });
     (st.relances || []).forEach(function (x) { if (x.rubriqueId === rid) rel[x.membreId] = x; });
-    return st.membres.filter(function (m) { return opts.inscrits ? (m.inscrits || []).indexOf(e.id) >= 0 : true; }).map(function (m) {
+    return st.membres.map(function (m) {
       var v = tot[m.id] || 0;
       return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rel[m.id] || null };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
@@ -1538,7 +1538,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-ef1d695', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-2ffd64c', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2161,13 +2161,13 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   /* Relance de ceux qui n'ont pas contribué : un rappel pour le groupe, et un message privé par personne. */
   function relanceBloc(r) {
-    var pop = { inscrits: ui.rlPop === 'ins' }, list = C.aRelancer(S, r.id, pop), sansTel = list.filter(function (x) { return !x.tel; }).length;
+    // Relance de tous les adhérents, inscrits ou non
+    var list = C.aRelancer(S, r.id), sansTel = list.filter(function (x) { return !x.tel; }).length;
     var h = '<h3>Relance</h3><p class="muted">' + (r.delai ? 'Délai de contribution : ' + C.frDate(r.delai) + '.' : 'Aucun délai fixé : vous pouvez en indiquer un dans « Modifier la rubrique », champ « Délai de contribution ».') + '</p>' +
-      segCtl('rl-pop', ui.rlPop === 'ins' ? 'ins' : 'tous', [['tous', 'Tous les adhérents'], ['ins', 'Inscrits ' + E(ex().libelle) + ' seulement']], 'Personnes concernées') +
       '<div class="card"><h3>Rappel pour le groupe</h3>' + segCtl('rl-noms', ui.rlNoms || 'non', [['non', 'Sans les noms'], ['oui', 'Avec les noms']]) +
       '<button class="btn sm wide" data-act="wa" data-kind="rappel" data-id="' + r.id + '">Copier le rappel pour WhatsApp</button></div>';
     h += '<div class="sec-h"><h3>Messages privés</h3><span class="amt">' + list.length + '</span></div>';
-    if (!list.length) return h + '<p class="empty">' + (pop.inscrits ? 'Tous les inscrits ont contribué.' : 'Tous les adhérents ont contribué.') + '</p>';
+    if (!list.length) return h + '<p class="empty">Tous les adhérents ont contribué.</p>';
     h += '<p class="muted">Touchez « WhatsApp » ou « SMS » : le message s\'ouvre déjà écrit au nom de la personne, il ne reste qu\'à l\'envoyer, puis à revenir ici.' + (sansTel ? ' ' + sansTel + ' sans numéro complet : touchez le nom pour le compléter.' : '') + '</p>';
     return h + '<div class="list">' + list.map(function (x) {
       var s = x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore contribué', btn;
@@ -2838,7 +2838,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui', inscrits: ui.rlPop === 'ins' }) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -3045,7 +3045,6 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
     else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
-    else if (t.id === 'rl-pop') { ui.rlPop = t.value; renderSheet(); }
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
     else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
     else if (t.id === 'e-taux') { var rt = C.rub(S, t.dataset.rub); if (rt) { rt.taux = amountIn(t.value); save(); toast(rt.taux ? 'Montant attendu par membre : ' + C.xaf(rt.taux) : 'Montant attendu retiré'); } }

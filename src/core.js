@@ -85,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 15, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 16, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -307,6 +307,10 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 16 : rubrique « Anniversaires » (gâteau de la mensuelle), 1 000 par membre, les fêtés ne cotisent pas, comptée dans Divers
+    if ((st.depV || 0) < 16 && !st.rubriques.some(function (r) { return r.anniv; }) && st.membres.length)
+      st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
+        libDepense: 'Gâteau d\'anniversaire', liste: 'etat', collecte: 'nominative', periode: 'exercice', divers: true, sansDate: true, anniv: true, taux: 1000, fetesCotisent: false });
     // 15 : Inscription et Assessment sont des contributions continues, sans date d'événement
     if ((st.depV || 0) < 15) st.rubriques.forEach(function (r) { if (SANS_DATE.indexOf(norm(r.nom)) >= 0) r.sansDate = true; });
     if ((st.depV || 0) < 14) {
@@ -541,6 +545,17 @@ var Core = (function () {
     blocks = blocks.concat(sigEtat(st));
     return { title: LNOM[d.nature] + r.nom, file: LFIC[d.nature] + r.nom + ' ' + d.date, blocks: blocks, chiffres: { R: d.totR, D: d.totD, solde: d.solde, n: d.lignes.length } };
   }
+  function signatureCourte(nom) {
+    var w = String(nom || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
+    return maj.length && pre.length ? pre.join(' ') + ' ' + maj[0] : w.join(' ');
+  }
+  /* Numéro Orange Money du trésorier pour les versements, écrit « 6XX XX XX XX » ; vide s'il n'est pas renseigné. */
+  function numeroOM(st) {
+    var d = String(st.config.numeroOM || '').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, '');
+    return /^6\d{8}$/.test(d) ? d.slice(0, 3) + ' ' + d.slice(3, 5) + ' ' + d.slice(5, 7) + ' ' + d.slice(7) : '';
+  }
+  function ligneVersement(st, g) { var n = numeroOM(st); return n ? 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.' : 'Merci de vous rapprocher du trésorier.'; }
+  function signature(st) { return (st.config.signature || '').trim() || signatureCourte(st.config.tresorier); }
   function texteListe(st, rubId, opts) {
     var d = dataRubrique(st, rubId, opts), out = [];
     out.push('*' + LTIT[d.nature] + '*');
@@ -562,7 +577,7 @@ var Core = (function () {
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
     out.push('Le Trésorier');
-    out.push(st.config.tresorier);
+    out.push(signature(st));
     return out.join('\n');
   }
 
@@ -621,7 +636,7 @@ var Core = (function () {
       out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste));
       if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('Reste à reverser : ' + xaf(d.tv.paye - d.rev)); }
     }
-    out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
+    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
     return out.join('\n');
   }
 
@@ -724,8 +739,8 @@ var Core = (function () {
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
-    l.push('Merci de vous rapprocher du trésorier.');
-    l.push('Le Trésorier, ' + st.config.tresorier);
+    l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }));
+    l.push('Le Trésorier, ' + signature(st));
     var t = l.join('\n');
     return sms ? gsm7(t) : t;
   }
@@ -743,8 +758,9 @@ var Core = (function () {
       list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
       out.push(''); out.push('Ils sont priés de ' + fin);
     } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
+    if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*.');
     out.push('Merci à tous ceux qui ont déjà contribué.');
-    out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
+    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
     return out.join('\n');
   }
 
@@ -1039,6 +1055,81 @@ var Core = (function () {
     });
   }
 
+  /* ---------- Anniversaires des membres (m.anniv = 'MM-JJ') ---------- */
+  function annivTexte(a) { return a ? a.slice(3) + '/' + a.slice(0, 2) : ''; }
+  function annivDuMois(st, mois) {
+    return st.membres.filter(function (m) { return m.anniv && m.anniv.slice(0, 2) === mois; }).sort(function (a, b) { return a.anniv < b.anniv ? -1 : a.anniv > b.anniv ? 1 : byName(a, b); });
+  }
+  /* Adhérent retenu d'office seulement si chaque mot écrit se retrouve dans son nom (sinon : à vérifier). */
+  function membreSur(st, nom) {
+    var mm = matchMembre(st, nom); if (!mm) return null;
+    var mots = norm(mm.nom).split(' ');
+    return norm(nom).split(' ').filter(function (t) { return /[A-Z]/.test(t) && STOP.indexOf(t) < 0; }).every(function (t) { return mots.indexOf(t) >= 0; }) ? mm : null;
+  }
+  /* Liste collée : une personne par ligne, date « JJ/MM » ou « JJ mois » avant ou après le nom. */
+  function parseAnniversaires(st, texte) {
+    var mois = MOIS.map(norm);
+    return String(texte || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var sans = l.replace(/^\s*(?:\d{1,3}\s*[.)\-]\s+|\d{1,3}\s+(?=\d{1,2}\s*[\/.-]\s*\d)|[-•*–]\s*)/, ''), j = 0, mo = 0, nom = sans;
+      var m1 = sans.match(/(^|\s)(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?=\s|$)/);
+      if (m1) { j = +m1[2]; mo = +m1[3]; nom = sans.replace(m1[0], ' '); }
+      else {
+        var m2 = norm(sans).match(/(^|\s)(\d{1,2})\s+(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE)(?=\s|$)/);
+        if (m2) { j = +m2[2]; mo = mois.indexOf(m2[3]) + 1; nom = sans.replace(new RegExp('(^|\\s)' + m2[2] + '\\s+\\S+'), ' '); }
+      }
+      nom = nom.replace(/[;:=\-–,]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!/[A-Za-zÀ-ÿ]/.test(nom)) return null;
+      var ok = mo >= 1 && mo <= 12 && j >= 1 && j <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+      var toks = nom.split(' ').map(norm).filter(function (t) { return t && STOP.indexOf(t) < 0; });
+      var mm = membreSur(st, nom), mx = matchMembre(st, nom), fm = trouveMembre(st, toks), sg = (fm ? fm.sugg : []).slice();
+      if (fm && fm.m && sg.indexOf(fm.m.id) < 0) sg.unshift(fm.m.id);
+      [mx, mm].forEach(function (c) { if (c) { sg = sg.filter(function (id) { return id !== c.id; }); sg.unshift(c.id); } });
+      // proposer aussi les adhérents qui portent le même nom de famille
+      var fam = norm(nom).split(' ')[0];
+      st.membres.forEach(function (m) { if (norm(m.nom).split(' ')[0] === fam && sg.indexOf(m.id) < 0) sg.push(m.id); });
+      return { brut: l, nom: nom, anniv: ok ? pad(mo) + '-' + pad(j) : '', membreId: mm ? mm.id : '', sugg: sg.slice(0, 4) };
+    }).filter(Boolean);
+  }
+  /* ---------- Gâteau des anniversaires : cotisation du mois, par membre ---------- */
+  function rubAnniv(st) { return st.rubriques.filter(function (r) { return r.anniv && r.ouverte !== false; })[0] || null; }
+  /* Mois « MM » rapporté à l'exercice en cours (novembre à octobre) : « AAAA-MM ». */
+  function moisAnnee(st, mm) { var e = exCourant(st); return (mm >= e.debut.slice(5, 7) ? e.debut.slice(0, 4) : e.fin.slice(0, 4)) + '-' + mm; }
+  function gateauMois(st, mm) {
+    var r = rubAnniv(st); if (!r) return null;
+    var ym = moisAnnee(st, mm), fetes = annivDuMois(st, mm), ids = fetes.map(function (m) { return m.id; }), taux = r.taux || 0, tot = {}, rel = {}, enc = 0;
+    st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && valid(st, o) && o.date.slice(0, 7) === ym) { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } });
+    (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && x.date.slice(0, 7) === ym) { var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p; } });
+    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
+      var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, taux - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: taux ? v >= taux : v > 0 };
+    }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
+    return { r: r, ym: ym, mm: mm, fetes: fetes, lignes: lignes, taux: taux, attendu: taux * lignes.length, encaisse: enc, nPaye: lignes.filter(function (x) { return x.paye; }).length };
+  }
+  function listeNoms(noms) { return noms.length < 2 ? noms.join('') : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
+  function messageGateau(st, mm, mid, sms) {
+    var gm = gateauMois(st, mm), m = membre(st, mid), x = gm.lignes.filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
+    var g = function (t) { return sms ? t : '*' + t + '*'; }, nomM = MOIS[+mm - 1], de = /^[aeiouy]/i.test(nomM) ? 'd\'' : 'de ';
+    var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
+    var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',',
+      'Lors de la mensuelle ' + de + nomM + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
+      x.verse && gm.taux ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.taux)) + ' de participation au gâteau. Il reste ' + xaf(gm.taux - x.verse) + '.'
+        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.taux ? ' (' + g(xaf(gm.taux)) + ')' : '') + '.',
+      ligneVersement(st, g), 'Le Trésorier, ' + signature(st)];
+    var t = l.join('\n'); return sms ? gsm7(t) : t;
+  }
+  function texteAnniversaires(st, mois) {
+    var l = annivDuMois(st, mois), out = [], ra = rubAnniv(st);
+    out.push('*ANNIVERSAIRES DU MOIS ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'D\'' : 'DE ') + caps(MOIS[+mois - 1]) + '*'); out.push(st.config.chapelle); out.push('');
+    if (!l.length) out.push('Aucun anniversaire ce mois-ci.');
+    else {
+      out.push('Lors de la mensuelle ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'd\'' : 'de ') + MOIS[+mois - 1] + ', nous fêterons ' + (l.length > 1 ? 'les anniversaires de :' : 'l\'anniversaire de :'));
+      l.forEach(function (m) { out.push('• ' + annivTexte(m.anniv) + ' : ' + m.nom); });
+      if (ra && ra.taux) out.push('', 'Participation au gâteau : *' + xaf(ra.taux) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
+      out.push(''); out.push('Joyeux anniversaire à chacun !');
+    }
+    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
+    return out.join('\n');
+  }
+
   /* Liste collée de personnes qui ont pris un article : une personne par ligne, montant dû facultatif en fin de ligne.
      Un nom qui ne correspond pas sûrement à un adhérent reste à vérifier : adhérent proposé ou personne extérieure. */
   function parseVentes(st, texte, prix) {
@@ -1285,7 +1376,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, signature: signature, signatureCourte: signatureCourte, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

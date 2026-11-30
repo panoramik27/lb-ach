@@ -551,6 +551,10 @@ nav button.on { color: var(--accent); }
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
+    var anm = C.annivDuMois(S, t.slice(5, 7));
+    if (anm.length) h += '<div class="card"><div class="sec-h" style="margin:0"><h3>Anniversaires ' + (/^[aeiouy]/i.test(C.MOIS[+t.slice(5, 7) - 1]) ? 'd\'' : 'de ') + C.MOIS[+t.slice(5, 7) - 1] + '</h3><button type="button" class="btn sm" data-act="open-an" data-id="' + t.slice(5, 7) + '">Voir</button></div><p class="muted">' +
+      anm.map(function (m) { return C.annivTexte(m.anniv).slice(0, 2) + ' ' + E(m.nom); }).join(' · ') + '</p>' +
+      (function () { var gm = C.gateauMois(S, t.slice(5, 7)); return gm && gm.fetes.length ? '<p class="muted">Gâteau : parts payées ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p>' : ''; })() + '</div>';
     var raf = C.relancesAFaire(S, t);
     if (raf.length) h += '<div class="card"><h3>Relances à faire</h3><div class="list compact">' + raf.map(function (x) {
       return '<button class="row" data-act="open-rel" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s wrap">' + (x.etape.n === 1 ? '1re' : x.etape.n + 'e') + ' relance · ' + x.n + ' membre' + (x.n > 1 ? 's' : '') + ' à relancer · ' + (x.etape.delai ? 'clôture le ' : 'échéance du ') + C.frDate(x.etape.ref) + '</span></span><span class="pill due">À faire</span></button>';
@@ -773,6 +777,7 @@ nav button.on { color: var(--accent); }
   function vMembres() {
     var e = ex(), nIns = S.membres.filter(function (m) { return (m.inscrits || []).indexOf(e.id) >= 0; }).length;
     return '<div class="sec-h"><h2>Adhérents</h2><button class="btn sm" data-act="open-m" data-id="">Nouvel adhérent</button></div>' +
+      '<button type="button" class="btn wide" data-act="open-an" data-id="' + C.today().slice(5, 7) + '">Anniversaires</button>' +
       '<div class="counts"><div><b>' + S.membres.length + '</b><span>adhérents</span></div><div><b>' + nIns + '</b><span>inscrit' + (nIns > 1 ? 's' : '') + ' ' + E(e.libelle.replace(' (exemple)', '')) + '</span></div></div>' +
       (ui.insMode ? '<div class="note">Touchez « Inscrit » pour chaque membre inscrit en ' + E(e.libelle.replace(' (exemple)', '')) + '. Les autres restent non inscrits. <button type="button" class="link" data-act="ins-mode">Terminé</button></div>' :
         '<button type="button" class="btn sm" data-act="ins-mode">Gérer les inscriptions ' + E(e.libelle.replace(' (exemple)', '')) + '</button>') +
@@ -788,6 +793,10 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
       (m.tel && !C.telWa(m.tel) ? '<p class="note">Numéro incomplet : il faut 9 chiffres, par exemple 6 90 12 34 56. Les relances ne pourront pas lui être envoyées.</p>' : '') +
       segCtl('m-wa', m.sansWa ? 'non' : 'oui', [['oui', 'WhatsApp'], ['non', 'SMS (pas de WhatsApp)']], 'Relances par') +
+      '<div class="fld"><span class="fl">Anniversaire</span><div class="grid2"><select id="m-aj" aria-label="Jour"><option value="">Jour</option>' +
+      Array.apply(null, Array(31)).map(function (x, i) { var d = C.pad(i + 1); return '<option value="' + d + '"' + (m.anniv && m.anniv.slice(3) === d ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') +
+      '</select><select id="m-am" aria-label="Mois"><option value="">Mois</option>' +
+      C.MOIS.map(function (x, i) { var mo = C.pad(i + 1); return '<option value="' + mo + '"' + (m.anniv && m.anniv.slice(0, 2) === mo ? ' selected' : '') + '>' + x.charAt(0).toUpperCase() + x.slice(1) + '</option>'; }).join('') + '</select></div></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button></form>';
     if (id) {
       var ops = S.operations.filter(function (o) { var orr = C.rub(S, o.rubriqueId); return o.membreId === id && o.sens === 'R' && o.date >= e.debut && o.date <= e.fin && !(orr && orr.vente); }).sort(C.parRubrique(S));
@@ -901,6 +910,7 @@ nav button.on { color: var(--accent); }
   function rubForm(id, r, e) {
     return '<form class="form card" data-form="Rub" data-id="' + (id || '') + '"><label>Nom<input id="r-nom" value="' + E(r.nom) + '" required autocomplete="off"></label>' +
       segCtl('r-type', r.type === 'affecte' ? 'affecte' : 'chapelle', [['chapelle', 'Rubrique de la chapelle'], ['affecte', 'Fonds affecté']], 'Nature') +
+      (r.anniv ? segCtl('r-fc', r.fetesCotisent ? 'oui' : 'non', [['non', 'Non'], ['oui', 'Oui']], 'Les membres fêtés cotisent aussi') : '') +
       segCtl('r-div', r.divers ? 'oui' : 'non', [['non', 'Ligne propre'], ['oui', 'Compté dans Divers']], 'Budget') +
       '<div id="r-bud-wrap"' + (r.divers ? ' hidden' : '') + '>' +
       '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>' +
@@ -981,6 +991,7 @@ nav button.on { color: var(--accent); }
       h += contributeurs(r);
       h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
       if (r.collecte !== 'globale' && r.ouverte !== false && !r.divers) h += relanceBloc(r);
+      if (r.anniv && r.ouverte !== false) h += gateauBloc(ui.gMois || C.today().slice(5, 7));
     }
     var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length + (S.ventes || []).filter(function (x) { return x.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
     if (r.ouverte !== false) {
@@ -1035,6 +1046,8 @@ nav button.on { color: var(--accent); }
         (e.debut > bu.debut ? '<button type="button" class="btn sm" data-act="new-bureau">Saisir le bureau de l\'exercice ' + E(e.libelle.replace(' (exemple)', '')) + '</button>' : '') + '</div>';
     }
     h += '<form class="card form" data-form="Doc"><h3>Textes des documents</h3><label>Trésorier signataire<input id="c-tr" value="' + E(c.tresorier) + '"></label>' +
+      '<label>Signature des messages WhatsApp et SMS<input id="c-sig" value="' + E(C.signature(S)) + '" autocomplete="off"></label><p class="muted">Les rapports et documents gardent le nom complet ci-dessus. Les messages (relances, listes, annonces) sont signés « Le Trésorier, » suivi de ce nom.</p>' +
+      '<label>Numéro Orange Money pour les versements<input id="c-om" inputmode="tel" value="' + E(C.numeroOM(S) || c.numeroOM || '') + '" placeholder="6XX XX XX XX" autocomplete="off"></label><p class="muted">Indiqué dans les messages de relance. Laisser vide pour ne pas le mettre.</p>' +
       '<label>En-tête (une ligne par niveau, * en début de ligne pour le gras)<textarea id="c-ent" rows="7">' + E(c.entete) + '</textarea></label>' +
       '<label>Verset<textarea id="c-ver" rows="3">' + E(c.verset) + '</textarea></label><label>Référence du verset<input id="c-ref" value="' + E(c.versetRef) + '"></label>' +
       segCtl('c-logo', c.logo || 'deux', [['deux', 'Deux logos'], ['un', 'Un centré'], ['aucun', 'Sans logo']], 'Logo de l\'Église sur les documents') +
@@ -1192,6 +1205,57 @@ nav button.on { color: var(--accent); }
       '<button type="button" class="btn sm danger" data-act="del-prise" data-id="' + vid + '">' + (ui.confirm === 'delv:' + vid ? 'Confirmer la suppression' : 'Supprimer cette remise') + '</button>';
   }
 
+  /* ---------- Anniversaires ---------- */
+  function shAnniv(mois) {
+    var l = C.annivDuMois(S, mois), nomM = C.MOIS[+mois - 1], sans = S.membres.filter(function (m) { return !m.anniv; }).sort(C.byName);
+    var h = '<div class="panel-h"><h2>Anniversaires</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
+      '<label>Mois<select id="an-mois">' + C.MOIS.map(function (x, i) { var mo = C.pad(i + 1), n = C.annivDuMois(S, mo).length; return '<option value="' + mo + '"' + (mo === mois ? ' selected' : '') + '>' + x.charAt(0).toUpperCase() + x.slice(1) + ' (' + n + ')</option>'; }).join('') + '</select></label>';
+    h += '<div class="sec-h"><h3>' + nomM.charAt(0).toUpperCase() + nomM.slice(1) + '</h3><span class="amt">' + l.length + '</span></div>';
+    h += l.length ? '<div class="list">' + l.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + C.annivTexte(m.anniv).slice(0, 2) + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + C.annivTexte(m.anniv) + '</span></span></button>'; }).join('') + '</div>' +
+      '<button class="btn sm wide" data-act="wa" data-kind="anniv" data-id="' + mois + '">Copier l\'annonce pour WhatsApp</button>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
+    var gm = C.gateauMois(S, mois);
+    if (gm && gm.fetes.length) h += '<div class="card"><h3>Gâteau</h3><p class="muted">Parts payées : ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p><button type="button" class="btn sm wide" data-act="open-gateau" data-id="' + mois + '">Suivre les cotisations et relancer</button></div>';
+    h += collerAnniv();
+    if (sans.length) h += '<details class="more"><summary>Sans date d\'anniversaire (' + sans.length + ')</summary><div class="list compact">' + sans.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="row-main"><span class="t">' + E(m.nom) + '</span></span></button>'; }).join('') + '</div></details>';
+    return h;
+  }
+  /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
+  function gateauBloc(mm) {
+    var gm = C.gateauMois(S, mm); if (!gm) return '';
+    var nomM = C.MOIS[+mm - 1];
+    var h = '<h3 id="gateau">Gâteau de la mensuelle</h3><label>Mois<select id="g-mois">' + C.MOIS.map(function (x, i) { var mo = C.pad(i + 1); return '<option value="' + mo + '"' + (mo === mm ? ' selected' : '') + '>' + x.charAt(0).toUpperCase() + x.slice(1) + ' (' + C.annivDuMois(S, mo).length + ')</option>'; }).join('') + '</select></label>';
+    if (!gm.fetes.length) return h + '<p class="empty">Aucun anniversaire en ' + nomM + ' : pas de cotisation ce mois-là.</p>';
+    h += '<p class="muted">Fêtés : ' + gm.fetes.map(function (f) { return E(f.nom) + ' (' + C.annivTexte(f.anniv).slice(0, 2) + ')'; }).join(', ') + '.<br>' + (gm.taux ? X(gm.taux) + ' par membre' : 'Montant par membre non fixé') + (gm.r.fetesCotisent ? '' : ', les membres fêtés ne cotisent pas') + '.</p>' +
+      '<div class="card"><div class="kv"><span>Parts payées</span><span class="amt">' + gm.nPaye + ' sur ' + gm.lignes.length + '</span></div><div class="kv"><span>Attendu</span><span class="amt">' + X(gm.attendu) + '</span></div><div class="kv strong"><span>Encaissé</span><span class="amt">' + X(gm.encaisse) + '</span></div></div>';
+    return h + '<div class="list">' + gm.lignes.map(function (x) {
+      var s2 = x.paye ? 'A cotisé ' + C.num(x.verse) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore cotisé', btn;
+      if (x.relance) s2 += ' · relancé le ' + C.frDate(x.relance.date).slice(0, 5);
+      if (x.paye) btn = '<span class="pill ok">Payé</span>';
+      else if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
+      else {
+        var sms = !!x.m.sansWa, msg = C.messageGateau(S, mm, x.m.id, sms);
+        var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
+        btn = '<a class="btn sm' + (x.relance ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + gm.r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+      }
+      return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s2) + '</span></button>' + btn + '</div>';
+    }).join('') + '</div>';
+  }
+  function collerAnniv() {
+    var an = ui.an;
+    if (!an) return '<details class="more card"><summary>Coller une liste d\'anniversaires</summary><p class="muted">Une personne par ligne, avec sa date : « 02/07 OLEMBA Fabrice » ou « OLEMBA Fabrice 2 juillet ». La date remplace celle déjà notée.</p>' +
+      '<label>Liste<textarea id="an-txt" rows="6" placeholder="01/01 DIBONGUE Félix&#10;13/01 TJOMB Jean François"></textarea></label><button type="button" class="btn wide" data-act="an-an">Analyser la liste</button></details>';
+    var ok = an.filter(function (x) { return x.membreId && x.anniv; }).length;
+    var h = '<div class="card"><h3>Liste à enregistrer</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant d\'avoir touché le bouton vert.</p>';
+    an.forEach(function (x, i) {
+      var m = x.membreId ? C.membre(S, x.membreId) : null;
+      var pill = !x.anniv ? '<span class="pill late">Date illisible</span>' : m ? '<span class="pill ok">' + C.annivTexte(x.anniv) + ' · ' + E(m.nom) + '</span>' : '<span class="pill due">À vérifier</span>';
+      h += '<div class="imp-row" data-an-i="' + i + '"><div class="brut">« ' + E(x.brut) + ' » ' + pill + '</div>';
+      if (!m && x.anniv) h += '<p class="muted">Touchez l\'adhérent concerné, ou ignorez la ligne.</p><div class="sugg">' + (x.sugg || []).map(function (id) { var sm = C.membre(S, id); return sm ? '<button type="button" class="sg" data-act="an-pick" data-i="' + i + '" data-id="' + id + '">' + E(sm.nom) + '</button>' : ''; }).join('') + '</div>';
+      h += '</div>';
+    });
+    return h + '<button type="button" class="btn primary wide" data-act="an-ok">Enregistrer ' + ok + ' date' + (ok > 1 ? 's' : '') + '</button><button type="button" class="btn wide" data-act="an-cancel">Annuler, ne rien enregistrer</button></div>';
+  }
+
   /* ---------- Feuilles (op, séance) ---------- */
   /* D'où vient un solde : les lignes qui composent les espèces, Orange Money ou l'argent à recevoir. */
   function shDetail(mode) {
@@ -1282,7 +1346,7 @@ nav button.on { color: var(--accent); }
     // Fiche d'un acheteur ou d'une remise qui n'existe plus (dernière ligne supprimée) : on revient à la fiche précédente
     while (s && ((s.type === 'ach' && !ligneVente(s.id)) || (s.type === 'pri' && !venteDe(s.id)))) s = ui.sheet = s.retour || null;
     if (!s) { sh.hidden = true; majBoutons(); return; }
-    var html = s.type === 'art' ? shArticle() : s.type === 'ach' ? shAcheteur(s.id) : s.type === 'pri' ? shPrise(s.id) : s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : s.type === 'dm' ? shDetail(s.id) : shSeance(s.id);
+    var html = s.type === 'an' ? shAnniv(s.id) : s.type === 'art' ? shArticle() : s.type === 'ach' ? shAcheteur(s.id) : s.type === 'pri' ? shPrise(s.id) : s.type === 'm' ? shMembre(s.id) : s.type === 'r' ? shRubrique(s.id) : s.type === 'op' ? shOp(s.id) : s.type === 'tr' ? shTr(s.id) : s.type === 'q' ? shTrim(s.id) : s.type === 'rm' ? shRemise(s.id, null) : s.type === 'file' ? shFile() : s.type === 'bud' ? shBudget() : s.type === 'dm' ? shDetail(s.id) : shSeance(s.id);
     $('#sh-in').innerHTML = html; repere($('#sh-in')); sh.classList.toggle('top', s.type === 'file'); sh.hidden = false; majBoutons();
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
@@ -1630,7 +1694,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S, id) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -1639,6 +1703,17 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       };
       try { navigator.clipboard.writeText(txt).then(function () { toast('Texte copié : collez-le dans le groupe WhatsApp.'); }, shown); } catch (e) { shown(); }
       return;
+    }
+    if (a === 'open-gateau') { var ra = C.rubAnniv(S); if (!ra) return; ui.gMois = id; openOver('r', ra.id); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 80); return; }
+    if (a === 'open-an') { ui.an = null; openSheet('an', id || C.today().slice(5, 7)); return; }
+    if (a === 'an-an') { var at = $('#an-txt') ? $('#an-txt').value : '', ar = C.parseAnniversaires(S, at); if (!ar.length) { toast('Collez d\'abord la liste : une personne par ligne, avec sa date.'); manque($('#an-txt')); return; } ui.an = ar; renderSheet(); return; }
+    if (a === 'an-pick') { var ax = ui.an && ui.an[Number(b.dataset.i)]; if (ax) { ax.membreId = id; renderSheet(); } return; }
+    if (a === 'an-cancel') { ui.an = null; renderSheet(); toast('Liste annulée : rien n\'a été enregistré.'); return; }
+    if (a === 'an-ok') {
+      var an2 = (ui.an || []).filter(function (x) { return x.membreId && x.anniv; }); if (!an2.length) { toast('Aucune ligne prête à enregistrer.'); return; }
+      an2.forEach(function (x) { var am2 = C.membre(S, x.membreId); if (am2) am2.anniv = x.anniv; });
+      var ign = ui.an.length - an2.length; ui.an = null;
+      commit(an2.length + ' date' + (an2.length > 1 ? 's' : '') + ' d\'anniversaire enregistrée' + (an2.length > 1 ? 's' : '') + (ign ? ', ' + ign + ' ligne' + (ign > 1 ? 's' : '') + ' ignorée' + (ign > 1 ? 's' : '') : '')); return;
     }
     if (a === 'ins-mode') { ui.insMode = !ui.insMode; render(); return; }
     if (a === 'ins-set') {
@@ -1836,6 +1911,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'a-type') { var aw = $('#a-ben-wrap'); if (aw) aw.hidden = t.value !== 'affecte'; }
     else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
+    else if (t.id === 'an-mois' && ui.sheet && ui.sheet.type === 'an') { ui.sheet.id = t.value; renderSheet(); }
+    else if (t.id === 'g-mois') { ui.gMois = t.value; renderSheet(); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 50); }
     else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
     else if (t.id === 'r-sd') { var ew = $('#r-evt-wrap'); if (ew) ew.hidden = t.value === 'non'; }
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
@@ -1899,7 +1976,10 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (k === 'M') {
       var nom = v('#m-nom').replace(/\s+/g, ' ').trim(); if (!nom) return;
       var e = ex(), mm = id ? C.membre(S, id) : createMembre(nom);
+      var aj = v('#m-aj'), am = v('#m-am');
+      if (!!aj !== !!am) { toast('Pour l\'anniversaire, choisissez le jour et le mois, ou aucun des deux.'); manque(f.querySelector(aj ? '#m-am' : '#m-aj')); return; }
       mm.nom = nom; mm.tel = v('#m-tel').trim(); if (v('#m-wa') === 'non') mm.sansWa = true; else delete mm.sansWa;
+      if (aj) mm.anniv = am + '-' + aj; else delete mm.anniv;
       if (mm.tel && !C.telWa(mm.tel)) setTimeout(function () { toast('Fiche enregistrée, mais le numéro est incomplet : 9 chiffres attendus.'); }, 50);
       mm.inscrits = (mm.inscrits || []).filter(function (x) { return x !== e.id; });
       if (v('#m-ins') === 'oui') mm.inscrits.push(e.id);
@@ -1909,7 +1989,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var rn = v('#r-nom').trim(); if (!rn) return;
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
-      r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.evenements = [0, 1, 2, 3].map(function (i) { return { date: v('#r-evt' + i) || '', lib: String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers;
+      if (r.anniv) r.fetesCotisent = v('#r-fc') === 'oui'; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.evenements = [0, 1, 2, 3].map(function (i) { return { date: v('#r-evt' + i) || '', lib: String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       if (!r.evenements.length) delete r.evenements; delete r.evenement;
       if (v('#r-sd') === 'non') r.sansDate = true; else delete r.sansDate;
       if (r.evenements && r.delai && r.delai > r.evenements[0].date) setTimeout(function () { toast('Attention : le délai de contribution tombe après la date de l\'événement.'); }, 50);
@@ -2064,7 +2145,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       closeSheet(); commit('Budget enregistré : ' + C.xaf(bt)); return;
     }
     if (k === 'Doc') {
-      var c = S.config; c.tresorier = v('#c-tr').trim(); c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
+      var om = v('#c-om').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, ''); if (om && !/^6\d{8}$/.test(om)) { toast('Numéro Orange Money incomplet : 9 chiffres commençant par 6.'); return; }
+      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; var sg = v('#c-sig').trim(); if (sg && sg !== C.signatureCourte(c.tresorier)) c.signature = sg; else delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
       commit('Textes enregistrés'); return;
     }
   });

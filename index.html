@@ -963,8 +963,9 @@ var Core = (function () {
   }
   /* Rendez-vous d'agenda des relances prévues à venir : 8 h 00 (heure de Douala, UTC+1), notification à l'heure du rendez-vous. */
   function agendaRelances(st, rid, url) {
-    var r = rub(st, rid), auj = today();
-    return datesRelance(r).filter(function (x) { return x.date >= auj; }).map(function (x) {
+    var r = rub(st, rid), auj = today(), avant8h = new Date().getHours() < 8;
+    // Seulement les relances encore à venir : celle du jour n'est gardée qu'avant 8 h
+    return datesRelance(r).filter(function (x) { return x.date > auj || (x.date === auj && avant8h); }).map(function (x) {
       var d = x.date.replace(/-/g, '');
       return { n: x.n, date: x.date, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + x.n + '-' + d + '@lb-ach',
         titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom,
@@ -1594,7 +1595,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-272b14a', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-30f8ce8', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */

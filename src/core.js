@@ -633,12 +633,38 @@ var Core = (function () {
     opts = opts || {};
     var r = rub(st, rid), e = exCourant(st), p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: '9999-12-31' } : e, tot = {}, rel = {};
     st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date >= p.debut && o.date <= p.fin) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; });
-    (st.relances || []).forEach(function (x) { if (x.rubriqueId === rid) rel[x.membreId] = x; });
+    // Historique des relances : nombre, et dernière date et canal
+    (st.relances || []).forEach(function (x) {
+      if (x.rubriqueId !== rid) return;
+      var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p;
+    });
+    var et = etapeRelance(r);
     return st.membres.map(function (m) {
-      var v = tot[m.id] || 0;
-      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rel[m.id] || null };
+      var v = tot[m.id] || 0, rl = rel[m.id] || null;
+      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
-      .sort(function (a, b) { return (a.relance ? 1 : 0) - (b.relance ? 1 : 0) || byName(a.m, b.m); });
+      .sort(function (a, b) { return (b.aFaire ? 1 : 0) - (a.aFaire ? 1 : 0) || byName(a.m, b.m); });
+  }
+  /* Relances prévues : nombre de jours avant le délai (14 et 3 par défaut). */
+  var RELANCES_DEFAUT = [14, 3];
+  function joursAvant(iso, n) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - n)).toISOString().slice(0, 10); }
+  function datesRelance(r) {
+    if (!r.delai) return [];
+    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n > 0; }).sort(function (a, b) { return b - a; })
+      .map(function (n, i) { return { n: i + 1, jours: n, date: joursAvant(r.delai, n) }; });
+  }
+  /* Relance en cours : la dernière date prévue déjà atteinte, tant que le délai n'est pas dépassé. */
+  function etapeRelance(r, date) {
+    date = date || today(); if (!r.delai || r.delai < date) return null;
+    var e = null; datesRelance(r).forEach(function (x) { if (x.date <= date) e = x; }); return e;
+  }
+  /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
+  function relancesAFaire(st, date) {
+    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
+      var e = etapeRelance(r, date); if (!e) return null;
+      var n = aRelancer(st, r.id).filter(function (x) { return x.aFaire; }).length;
+      return n ? { r: r, etape: e, n: n } : null;
+    }).filter(Boolean);
   }
   /* gras : objet et date entourés d'astérisques, que WhatsApp affiche en gras (pas dans un SMS). */
   function phraseDelai(r, gras) {
@@ -1220,7 +1246,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

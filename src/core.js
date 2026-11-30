@@ -84,7 +84,7 @@ var Core = (function () {
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
     var ex = makeExercice(debutEccl(today()));
-    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [] };
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [], relances: [] };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
@@ -106,7 +106,7 @@ var Core = (function () {
   }
   /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
   function repartir(st) {
-    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.ventes = [];
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.ventes = []; st.relances = [];
     st.membres = st.membres.filter(function (m) { return !m.demo; });
     st.membres.forEach(function (m) { m.inscrits = []; });
     st.config.lastBackup = '';
@@ -286,6 +286,7 @@ var Core = (function () {
   function migrate(st) {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
     st.ventes = st.ventes || [];   // 13 : articles en vente
+    st.relances = st.relances || [];   // relances envoyées : { rubriqueId, membreId, date, canal }
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
     // 12 : rubriques rangées par ordre d'importance (inscription, assessment, retraite spirituelle…)
@@ -593,6 +594,65 @@ var Core = (function () {
       out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste));
       if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('Reste à reverser : ' + xaf(d.tv.paye - d.rev)); }
     }
+    out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
+    return out.join('\n');
+  }
+
+  /* ---------- Relances des contributions ---------- */
+  /* Numéro camerounais complet au format international sans « + » (237 et 9 chiffres), sinon ''. */
+  function telWa(tel) {
+    var d = String(tel || '').replace(/\D/g, '');
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.length === 9) d = '237' + d;
+    return /^237[236]\d{8}$/.test(d) ? d : '';
+  }
+  /* Adhérents (tous, ou les seuls inscrits de l'exercice) qui n'ont rien versé à la rubrique, ou moins que le montant attendu par membre. */
+  function aRelancer(st, rid, opts) {
+    opts = opts || {};
+    var r = rub(st, rid), e = exCourant(st), p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: '9999-12-31' } : e, tot = {}, rel = {};
+    st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date >= p.debut && o.date <= p.fin) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; });
+    (st.relances || []).forEach(function (x) { if (x.rubriqueId === rid) rel[x.membreId] = x; });
+    return st.membres.filter(function (m) { return opts.inscrits ? (m.inscrits || []).indexOf(e.id) >= 0 : true; }).map(function (m) {
+      var v = tot[m.id] || 0;
+      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rel[m.id] || null };
+    }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
+      .sort(function (a, b) { return (a.relance ? 1 : 0) - (b.relance ? 1 : 0) || byName(a.m, b.m); });
+  }
+  function phraseDelai(r) {
+    if (!r.delai) return 'Les contributions « ' + r.nom + ' » sont en cours.';
+    return r.delai < today() ? 'Le délai des contributions « ' + r.nom + ' » était fixé au ' + frDate(r.delai) + '.' : 'Les contributions « ' + r.nom + ' » se clôturent le ' + frDate(r.delai) + '.';
+  }
+  /* SMS : caractères hors de l'alphabet des SMS remplacés, pour payer le moins de SMS possible. */
+  function gsm7(t) {
+    var map = { 'ô': 'o', 'ê': 'e', 'â': 'a', 'î': 'i', 'û': 'u', 'ç': 'c', 'ë': 'e', 'ï': 'i', 'Ô': 'O', 'Ê': 'E', 'Â': 'A', 'Î': 'I', 'Û': 'U', 'È': 'E', 'À': 'A', '«': '"', '»': '"', '’': "'", '\u00a0': ' ', '\u202f': ' ' };
+    return String(t).replace(/«\s*/g, '"').replace(/\s*»/g, '"').replace(/[ôêâîûçëïÔÊÂÎÛÈÀ’\u00a0\u202f]/g, function (c) { return map[c]; });
+  }
+  /* Message privé de relance, au nom de l'adhérent. */
+  function messageRelance(st, rid, mid, sms) {
+    var r = rub(st, rid), m = membre(st, mid), x = aRelancer(st, rid).filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
+    var l = ['Bonjour frère ' + m.nom + ',', phraseDelai(r)];
+    if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
+    else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
+    l.push('Merci de vous rapprocher du trésorier.');
+    l.push('Le Trésorier, ' + st.config.tresorier);
+    var t = l.join('\n');
+    return sms ? gsm7(t) : t;
+  }
+  /* Rappel pour le groupe, avec ou sans les noms. */
+  function texteRappel(st, rid, opts) {
+    opts = opts || {};
+    var r = rub(st, rid), list = aRelancer(st, rid, opts), passe = r.delai && r.delai < today(), out = [];
+    out.push('*RAPPEL*'); out.push('*' + caps(r.nom) + '*'); out.push(st.config.chapelle); out.push('');
+    out.push(phraseDelai(r));
+    if (r.taux) out.push('Montant attendu par membre : ' + xaf(r.taux) + '.');
+    out.push('');
+    var fin = 'se rapprocher du trésorier' + (r.delai && !passe ? ' avant cette date.' : '.');
+    if (opts.noms && list.length) {
+      out.push('Sauf erreur de notre part, les frères suivants n\'ont pas encore ' + (r.taux ? 'versé toute leur contribution' : 'contribué') + ' :');
+      list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
+      out.push(''); out.push('Ils sont priés de ' + fin);
+    } else out.push('Les frères qui n\'ont pas encore contribué sont priés de ' + fin);
+    out.push('Merci à tous ceux qui ont déjà contribué.');
     out.push(''); out.push('Le Trésorier'); out.push(st.config.tresorier);
     return out.join('\n');
   }
@@ -1134,7 +1194,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

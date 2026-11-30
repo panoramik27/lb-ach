@@ -660,8 +660,9 @@ var Core = (function () {
   }
   /* Rendez-vous d'agenda des relances prévues à venir : 8 h 00 (heure de Douala, UTC+1), notification à l'heure du rendez-vous. */
   function agendaRelances(st, rid, url) {
-    var r = rub(st, rid), auj = today();
-    return datesRelance(r).filter(function (x) { return x.date >= auj; }).map(function (x) {
+    var r = rub(st, rid), auj = today(), avant8h = new Date().getHours() < 8;
+    // Seulement les relances encore à venir : celle du jour n'est gardée qu'avant 8 h
+    return datesRelance(r).filter(function (x) { return x.date > auj || (x.date === auj && avant8h); }).map(function (x) {
       var d = x.date.replace(/-/g, '');
       return { n: x.n, date: x.date, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + x.n + '-' + d + '@lb-ach',
         titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom,

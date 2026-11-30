@@ -169,6 +169,7 @@ body.kb .fe-bar { bottom: 8px; }
 .imp-row .pill.due { background: var(--warn-bg); color: var(--warn-ink); }
 .paper .d-sig2 { display: flex; justify-content: space-between; gap: 16px; margin-top: 14px; }
 details.more.card summary { padding-block: 0; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pill { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
 .pill.ok { background: var(--accent-soft); color: var(--in); }
 .pill.due { background: var(--warn-bg); color: var(--warn-ink); }
@@ -1538,7 +1539,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-2ffd64c', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-c479ef5', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2010,7 +2011,9 @@ if (typeof module !== 'undefined') module.exports = Core;
     return '<div class="list">' + list.map(function (x) {
       var m = x.m, ins = (m.inscrits || []).indexOf(e.id) >= 0;
       var sub = ui.mfilter === 'inscrits' ? (m._di !== '9999' ? 'Inscrit le ' + C.frDate(m._di) : 'Inscrit') + ' · versé ' + X(tot[m.id] || 0) : 'Versé sur l\'exercice : ' + X(tot[m.id] || 0);
-      return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + sub + '</span></span>' + (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '') + '</button>';
+      // Fonction et inscription sous le nom, pour laisser au nom toute la largeur
+      var tg = (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '');
+      return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + sub + '</span>' + (tg ? '<span class="tags">' + tg + '</span>' : '') + '</span></button>';
     }).join('') + '</div>';
   }
   function vMembres() {

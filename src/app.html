@@ -915,6 +915,17 @@ nav button.on { color: var(--accent); }
       '<button class="btn primary wide" type="submit">Enregistrer</button>' +
       (id ? '<div class="grid2"><button type="button" class="btn sm" data-act="move-r" data-id="' + id + '" data-d="-1">Monter dans la liste</button><button type="button" class="btn sm" data-act="move-r" data-id="' + id + '" data-d="1">Descendre</button></div>' : '') + '</form>';
   }
+  /* Relances prévues inscrites dans l'agenda du téléphone, qui envoie lui-même la notification le jour venu. */
+  function urlAppli() { return location.href.split('#')[0].split('?')[0]; }
+  function agendaBloc(r) {
+    var ev = C.agendaRelances(S, r.id, urlAppli()); if (!ev.length) return '';
+    var g = function (e) { return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.titre) + '&dates=' + e.debut + '/' + e.fin + '&details=' + encodeURIComponent(e.texte); };
+    return '<details class="more card"><summary>Ajouter les relances à mon agenda</summary>' +
+      '<p class="muted">Le jour venu, l\'agenda du téléphone vous enverra une notification à 8 h 00, même sans ouvrir LB ACH.</p>' +
+      '<button type="button" class="btn wide" data-act="ics" data-id="' + r.id + '">Fichier agenda (' + ev.length + ' relance' + (ev.length > 1 ? 's' : '') + ')</button>' +
+      '<p class="muted">Ou une par une dans Agenda Google :</p><div class="docbar">' + ev.map(function (e) {
+        return '<a class="btn sm" href="' + E(g(e)) + '" target="_blank" rel="noopener">' + (e.n === 1 ? '1re' : e.n + 'e') + ' · ' + C.frDate(e.date).slice(0, 5) + '</a>'; }).join('') + '</div></details>';
+  }
   /* Relance de ceux qui n'ont pas contribué : un rappel pour le groupe, et un message privé par personne. */
   function relanceBloc(r) {
     // Relance de tous les adhérents, inscrits ou non
@@ -922,6 +933,7 @@ nav button.on { color: var(--accent); }
     var dr = C.datesRelance(r), et = C.etapeRelance(r), ord = function (n) { return n === 1 ? '1re' : n + 'e'; };
     var h = '<h3>Relance</h3><p class="muted">' + (r.delai ? 'Délai de contribution : ' + C.frDate(r.delai) + '.' + (dr.length ? ' Relances prévues : ' + dr.map(function (x) { return ord(x.n) + ' le ' + C.frDate(x.date); }).join(', ') + '.' : '') : 'Aucun délai fixé : vous pouvez en indiquer un dans « Modifier la rubrique », champ « Délai de contribution ».') + '</p>' +
       (et ? '<div class="note">' + ord(et.n) + ' relance en cours depuis le ' + C.frDate(et.date) + ' : ' + list.filter(function (x) { return x.aFaire; }).length + ' membre(s) à relancer.</div>' : '') +
+      agendaBloc(r) +
       '<div class="card"><h3>Rappel pour le groupe</h3>' + segCtl('rl-noms', ui.rlNoms || 'non', [['non', 'Sans les noms'], ['oui', 'Avec les noms']]) +
       '<button class="btn sm wide" data-act="wa" data-kind="rappel" data-id="' + r.id + '">Copier le rappel pour WhatsApp</button></div>';
     h += '<div class="sec-h"><h3>Messages privés</h3><span class="amt">' + list.length + '</span></div>';
@@ -1363,7 +1375,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   function loadLibs(k) { return LIBS[k].reduce(function (p, src) { return p.then(function () { return loadScript(src); }); }, Promise.resolve()); }
   /* Fichier prêt : le trésorier choisit de le partager (WhatsApp, Google Drive) ou de l'enregistrer sur le téléphone. */
   var pret = null;
-  function typeOf(name) { return /\.pdf$/i.test(name) ? 'application/pdf' : /\.docx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : /\.txt$/i.test(name) ? 'text/plain' : 'application/octet-stream'; }
+  function typeOf(name) { return /\.pdf$/i.test(name) ? 'application/pdf' : /\.docx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : /\.txt$/i.test(name) ? 'text/plain' : /\.ics$/i.test(name) ? 'text/calendar' : 'application/octet-stream'; }
   function fileOf(f) { try { return new File([f.blob], f.name, { type: typeOf(f.name) }); } catch (e) { return null; } }
   function canShare(f) { var x = fileOf(f); try { return !!(x && navigator.share && navigator.canShare && navigator.canShare({ files: [x] })); } catch (e) { return false; } }
   function saveFile(name, data, onDone) {
@@ -1565,6 +1577,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       S.relances.push({ rubriqueId: id, membreId: rm.id, date: C.today(), canal: b.dataset.c });
       save(); setTimeout(function () { renderSheet(); render(); toast('Relance notée : ' + rm.nom); }, 600); return;
     }
+    if (a === 'ics') { var ir = C.rub(S, id); if (!ir) return; var iprev = ui.sheet; saveFile('Relances ' + ir.nom + '.ics', C.icsRelances(S, id, urlAppli())); if (iprev) { ui.sheet.retour = iprev; } return; }
     if (a === 'open-rel') { openSheet('r', id); setTimeout(function () { var hr = [].filter.call(document.querySelectorAll('#sh-in h3'), function (x) { return x.textContent === 'Relance'; })[0]; if (hr) hr.scrollIntoView({ block: 'start' }); }, 80); return; }
     if (a === 'open-r') { ui.etat.nature = null; ui.etat.portee = null; ui.newRub = null; if (!id) ui.pkReturn = null; openSheet('r', id); return; }
     if (a === 'pk-new-rub') { var pc2 = ui.pk; closePk(); ui.newRub = null; ui.pkReturn = pc2 && pc2.t ? pc2.t : null; openSheet('r', null); return; }

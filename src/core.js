@@ -658,6 +658,29 @@ var Core = (function () {
     date = date || today(); if (!r.delai || r.delai < date) return null;
     var e = null; datesRelance(r).forEach(function (x) { if (x.date <= date) e = x; }); return e;
   }
+  /* Rendez-vous d'agenda des relances prévues à venir : 8 h 00 (heure de Douala, UTC+1), notification à l'heure du rendez-vous. */
+  function agendaRelances(st, rid, url) {
+    var r = rub(st, rid), auj = today();
+    return datesRelance(r).filter(function (x) { return x.date >= auj; }).map(function (x) {
+      var d = x.date.replace(/-/g, '');
+      return { n: x.n, date: x.date, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + x.n + '-' + d + '@lb-ach',
+        titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom,
+        texte: 'Clôture des contributions le ' + frDate(r.delai) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
+    });
+  }
+  function icsRelances(st, rid, url) {
+    var esc = function (t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
+    var now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    var l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LB ACH//Relances//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    agendaRelances(st, rid, url).forEach(function (e) {
+      l.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + now, 'DTSTART:' + e.debut, 'DTEND:' + e.fin, 'SUMMARY:' + esc(e.titre), 'DESCRIPTION:' + esc(e.texte),
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.titre), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+    });
+    l.push('END:VCALENDAR');
+    // Lignes longues repliées (une espace en tête de la suite), comme le veut le format des agendas
+    var plie = function (x) { var o = []; while (x.length > 30) { o.push(x.slice(0, 30)); x = ' ' + x.slice(30); } o.push(x); return o.join('\r\n'); };
+    return l.map(plie).join('\r\n') + '\r\n';
+  }
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
     return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
@@ -1246,7 +1269,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

@@ -104,6 +104,8 @@ input, select, textarea { width: 100%; font: inherit; font-size: 16px; color: va
 textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grid2 > * { min-width: 0; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.grid3 > * { min-width: 0; }
 .grid2 > label, .grid2 > .fld { justify-content: space-between; }
 input:not([type=file]):not([type=checkbox]):not([type=radio]), .picker { height: 46px; }
 .grid2 .seg2 button { min-height: 46px; }
@@ -934,12 +936,38 @@ var Core = (function () {
     opts = opts || {};
     var r = rub(st, rid), e = exCourant(st), p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: '9999-12-31' } : e, tot = {}, rel = {};
     st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date >= p.debut && o.date <= p.fin) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; });
-    (st.relances || []).forEach(function (x) { if (x.rubriqueId === rid) rel[x.membreId] = x; });
+    // Historique des relances : nombre, et dernière date et canal
+    (st.relances || []).forEach(function (x) {
+      if (x.rubriqueId !== rid) return;
+      var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p;
+    });
+    var et = etapeRelance(r);
     return st.membres.map(function (m) {
-      var v = tot[m.id] || 0;
-      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rel[m.id] || null };
+      var v = tot[m.id] || 0, rl = rel[m.id] || null;
+      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
-      .sort(function (a, b) { return (a.relance ? 1 : 0) - (b.relance ? 1 : 0) || byName(a.m, b.m); });
+      .sort(function (a, b) { return (b.aFaire ? 1 : 0) - (a.aFaire ? 1 : 0) || byName(a.m, b.m); });
+  }
+  /* Relances prévues : nombre de jours avant le délai (14 et 3 par défaut). */
+  var RELANCES_DEFAUT = [14, 3];
+  function joursAvant(iso, n) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - n)).toISOString().slice(0, 10); }
+  function datesRelance(r) {
+    if (!r.delai) return [];
+    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n > 0; }).sort(function (a, b) { return b - a; })
+      .map(function (n, i) { return { n: i + 1, jours: n, date: joursAvant(r.delai, n) }; });
+  }
+  /* Relance en cours : la dernière date prévue déjà atteinte, tant que le délai n'est pas dépassé. */
+  function etapeRelance(r, date) {
+    date = date || today(); if (!r.delai || r.delai < date) return null;
+    var e = null; datesRelance(r).forEach(function (x) { if (x.date <= date) e = x; }); return e;
+  }
+  /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
+  function relancesAFaire(st, date) {
+    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
+      var e = etapeRelance(r, date); if (!e) return null;
+      var n = aRelancer(st, r.id).filter(function (x) { return x.aFaire; }).length;
+      return n ? { r: r, etape: e, n: n } : null;
+    }).filter(Boolean);
   }
   /* gras : objet et date entourés d'astérisques, que WhatsApp affiche en gras (pas dans un SMS). */
   function phraseDelai(r, gras) {
@@ -1521,7 +1549,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1543,7 +1571,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-20cdb91', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-c860dab', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1805,6 +1833,10 @@ if (typeof module !== 'undefined') module.exports = Core;
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
+    var raf = C.relancesAFaire(S, t);
+    if (raf.length) h += '<div class="card"><h3>Relances à faire</h3><div class="list compact">' + raf.map(function (x) {
+      return '<button class="row" data-act="open-rel" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s wrap">' + (x.etape.n === 1 ? '1re' : x.etape.n + 'e') + ' relance · ' + x.n + ' membre' + (x.n > 1 ? 's' : '') + ' à relancer · clôture le ' + C.frDate(x.r.delai) + '</span></span><span class="pill due">À faire</span></button>';
+    }).join('') + '</div></div>';
     var va = C.ventesAEncaisser(S);
     if (va.length) h += '<div class="card"><h3>Ventes à encaisser</h3><p class="muted">Articles remis et pas encore payés. Ces montants ne sont pas comptés dans la caisse.</p><div class="list compact">' +
       va.map(function (x) { return '<button class="row" data-act="open-r" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s">' + x.n + ' personne' + (x.n > 1 ? 's' : '') + '</span></span><span class="amt">' + X(x.reste) + '</span></button>'; }).join('') + '</div></div>';
@@ -2160,6 +2192,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       segCtl('r-st', r.ouverte === false ? 'close' : 'ouverte', [['ouverte', 'Ouverte'], ['close', 'Clôturée']], 'Statut') +
       '<label>Intitulé de ses dépenses dans le rapport (facultatif)<input id="r-ld" value="' + E(r.libDepense || '') + '" placeholder="Ex. Assessment de la paroisse" autocomplete="off"></label>' +
       '<div class="grid2"><label>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
+      (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant le délai)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] || '') + '" placeholder="Aucune"></label>'; }).join('') + '</div></div>'; })() +
       '<label>Montant habituel (facultatif, proposé à la saisie)<input id="r-md" inputmode="numeric" value="' + (r.montantDefaut || '') + '" placeholder="Aucun"></label>' +
       '<label>Solde reporté à l\'ouverture (fonds affecté seulement)<input id="r-si" inputmode="numeric" value="' + (r.soldeInitial || '') + '" placeholder="0"></label>' +
       '<p class="muted">Un fonds affecté (Opération construction, aide à un membre…) appartient à sa cause : son solde est déduit du solde réel de la chapelle.</p>' +
@@ -2170,7 +2203,9 @@ if (typeof module !== 'undefined') module.exports = Core;
   function relanceBloc(r) {
     // Relance de tous les adhérents, inscrits ou non
     var list = C.aRelancer(S, r.id), sansTel = list.filter(function (x) { return !x.tel; }).length;
-    var h = '<h3>Relance</h3><p class="muted">' + (r.delai ? 'Délai de contribution : ' + C.frDate(r.delai) + '.' : 'Aucun délai fixé : vous pouvez en indiquer un dans « Modifier la rubrique », champ « Délai de contribution ».') + '</p>' +
+    var dr = C.datesRelance(r), et = C.etapeRelance(r), ord = function (n) { return n === 1 ? '1re' : n + 'e'; };
+    var h = '<h3>Relance</h3><p class="muted">' + (r.delai ? 'Délai de contribution : ' + C.frDate(r.delai) + '.' + (dr.length ? ' Relances prévues : ' + dr.map(function (x) { return ord(x.n) + ' le ' + C.frDate(x.date); }).join(', ') + '.' : '') : 'Aucun délai fixé : vous pouvez en indiquer un dans « Modifier la rubrique », champ « Délai de contribution ».') + '</p>' +
+      (et ? '<div class="note">' + ord(et.n) + ' relance en cours depuis le ' + C.frDate(et.date) + ' : ' + list.filter(function (x) { return x.aFaire; }).length + ' membre(s) à relancer.</div>' : '') +
       '<div class="card"><h3>Rappel pour le groupe</h3>' + segCtl('rl-noms', ui.rlNoms || 'non', [['non', 'Sans les noms'], ['oui', 'Avec les noms']]) +
       '<button class="btn sm wide" data-act="wa" data-kind="rappel" data-id="' + r.id + '">Copier le rappel pour WhatsApp</button></div>';
     h += '<div class="sec-h"><h3>Messages privés</h3><span class="amt">' + list.length + '</span></div>';
@@ -2178,12 +2213,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<p class="muted">Touchez « WhatsApp » ou « SMS » : le message s\'ouvre déjà écrit au nom de la personne, il ne reste qu\'à l\'envoyer, puis à revenir ici.' + (sansTel ? ' ' + sansTel + ' sans numéro complet : touchez le nom pour le compléter.' : '') + '</p>';
     return h + '<div class="list">' + list.map(function (x) {
       var s = x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore contribué', btn;
-      if (x.relance) s += ' · relancé le ' + C.frDate(x.relance.date).slice(0, 5) + (x.relance.canal === 'sms' ? ' par SMS' : '');
+      if (x.relance) s += ' · ' + (x.relance.n > 1 ? x.relance.n + ' relances, dernière le ' : 'relancé le ') + C.frDate(x.relance.date).slice(0, 5) + (x.relance.canal === 'sms' ? ' par SMS' : '');
       if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
       else {
         var sms = !!x.m.sansWa, msg = C.messageRelance(S, r.id, x.m.id, sms);
         var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
-        btn = '<a class="btn sm' + (x.relance ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+        btn = '<a class="btn sm' + (x.aFaire ? ' primary' : '') + '" href=""' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
       }
       return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s) + '</span></button>' + btn + '</div>';
     }).join('') + '</div>';
@@ -2810,10 +2845,11 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (a === 'open-m') { if (b.closest('#sh')) openOver('m', id); else openSheet('m', id); return; }
     if (a === 'relance') {
       var rm = C.membre(S, b.dataset.m); if (!rm) return;
-      S.relances = (S.relances || []).filter(function (x) { return !(x.rubriqueId === id && x.membreId === rm.id); });
+      var auj = C.today(); S.relances = (S.relances || []).filter(function (x) { return !(x.rubriqueId === id && x.membreId === rm.id && x.date === auj); });
       S.relances.push({ rubriqueId: id, membreId: rm.id, date: C.today(), canal: b.dataset.c });
       save(); setTimeout(function () { renderSheet(); render(); toast('Relance notée : ' + rm.nom); }, 600); return;
     }
+    if (a === 'open-rel') { openSheet('r', id); setTimeout(function () { var hr = [].filter.call(document.querySelectorAll('#sh-in h3'), function (x) { return x.textContent === 'Relance'; })[0]; if (hr) hr.scrollIntoView({ block: 'start' }); }, 80); return; }
     if (a === 'open-r') { ui.etat.nature = null; ui.etat.portee = null; ui.newRub = null; if (!id) ui.pkReturn = null; openSheet('r', id); return; }
     if (a === 'pk-new-rub') { var pc2 = ui.pk; closePk(); ui.newRub = null; ui.pkReturn = pc2 && pc2.t ? pc2.t : null; openSheet('r', null); return; }
     if (a === 'rub-titre') { ui.newRub = { nom: b.dataset.v, type: 'affecte' }; ui.pkReturn = 'impRub'; openSheet('r', null); return; }
@@ -3123,7 +3159,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var rn = v('#r-nom').trim(); if (!rn) return;
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
-      r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
+      r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux'));
+      r.relances = [0, 1, 2].map(function (i) { return parseInt(v('#r-rel' + i), 10) || 0; }).filter(function (n) { return n > 0; }); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
       r.budgets = r.budgets || {}; var bu = r.divers ? 0 : amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];
       if (r.ouverte === false && !r.dateCloture) r.dateCloture = C.today(); if (r.ouverte !== false) delete r.dateCloture;
       if (!id && ui.pkReturn) {

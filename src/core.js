@@ -58,6 +58,9 @@ var Core = (function () {
   /* « Divers » n'est pas une rubrique : c'est une ligne du budget qui regroupe les recettes qu'on ne peut pas chiffrer
      à l'avance (rubriques marquées divers) et les dépenses spontanées (fonctionnement). */
   var DIVERS_INIT = ['AMENDES', 'OFFRANDES'];
+  /* Contributions continues, sans date d'événement ; les autres rubriques en attendent une. */
+  var SANS_DATE = ['INSCRIPTION', 'ASSESSMENT'];
+  function dateAttendue(r) { return !r.vente && !r.divers && !r.sansDate && r.ouverte !== false && !prochainEvenement(r); }
   /* Remet les rubriques connues dans l'ordre d'importance ci-dessus ; les autres gardent leur rang à la suite. */
   function ordreImportance(st) {
     var pos = {}, cur = st.rubriques.slice().sort(function (a, b) { return a.ordre - b.ordre; });
@@ -82,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 14, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 15, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -92,7 +95,7 @@ var Core = (function () {
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
         libDepense: r[0] === 'Assessment' ? 'Assessment de la paroisse' : '', liste: LISTE_ETAT.indexOf(norm(r[0])) >= 0 ? 'etat' : 'pd',
-        collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice', divers: DIVERS_INIT.indexOf(norm(r[0])) >= 0 });
+        collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice', divers: DIVERS_INIT.indexOf(norm(r[0])) >= 0, sansDate: SANS_DATE.indexOf(norm(r[0])) >= 0 });
     });
     st.bureaux.push({ debut: ex.debut, membres: FONCTIONS.map(function (f) { return { fonction: f, membreId: '' }; }) });
     return st;
@@ -116,7 +119,7 @@ var Core = (function () {
     var ex = makeExercice(debutEccl(today()));
     st.exercices = [ex]; st.exerciceId = ex.id;
     (st.bureaux || []).forEach(function (b) { if (b.debut > ex.debut) b.debut = ex.debut; });
-    st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; }); st.budgetsDivers = {};
+    st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.evenements = []; r.taux = 0; }); st.budgetsDivers = {};
     st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.soldeInitialAR = 0; st.config.detInitial = ''; st.config.dateInitial = today();
     delete st.demo; delete st.demoV;
     return st;
@@ -304,6 +307,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 15 : Inscription et Assessment sont des contributions continues, sans date d'événement
+    if ((st.depV || 0) < 15) st.rubriques.forEach(function (r) { if (SANS_DATE.indexOf(norm(r.nom)) >= 0) r.sansDate = true; });
     if ((st.depV || 0) < 14) {
       st.rubriques.forEach(function (r) { if (!r.vente && r.type !== 'affecte' && DIVERS_INIT.indexOf(norm(r.nom)) >= 0) r.divers = true; });
       st.rubriques.filter(function (r) { return norm(r.nom) === 'DIVERS' && !r.vente; }).forEach(function (r) {
@@ -648,16 +653,22 @@ var Core = (function () {
   /* Relances prévues : nombre de jours avant le délai (14 et 3 par défaut). */
   var RELANCES_DEFAUT = [14, 3];
   function joursAvant(iso, n) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - n)).toISOString().slice(0, 10); }
+  /* Dates de l'événement (une, ou plusieurs comme les grandes quêtes de l'Opération construction), dans l'ordre. */
+  function evenements(r) { return (r.evenements || []).filter(function (e) { return e && e.date; }).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
+  function prochainEvenement(r, date) { date = date || today(); return evenements(r).filter(function (e) { return e.date >= date; })[0] || null; }
+  /* Relances prévues, en jours avant l'échéance (0 = le jour même) : le délai de contribution s'il est fixé,
+     sinon chacune des dates de l'événement. */
   function datesRelance(r) {
-    if (!r.delai) return [];
-    // 0 = le jour même du délai
-    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n >= 0; }).sort(function (a, b) { return b - a; })
-      .map(function (n, i) { return { n: i + 1, jours: n, date: joursAvant(r.delai, n) }; });
+    var js = (r.relances || RELANCES_DEFAUT).filter(function (n) { return n >= 0; }).sort(function (a, b) { return b - a; });
+    var refs = r.delai ? [{ date: r.delai, lib: '', delai: true }] : evenements(r), out = [];
+    refs.forEach(function (rf) { js.forEach(function (n, i) { out.push({ n: i + 1, jours: n, date: joursAvant(rf.date, n), ref: rf.date, lib: rf.lib || '', delai: !!rf.delai }); }); });
+    return out;
   }
-  /* Relance en cours : la dernière date prévue déjà atteinte, tant que le délai n'est pas dépassé. */
+  /* Relance en cours : la dernière date prévue déjà atteinte, tant que son échéance n'est pas dépassée. */
   function etapeRelance(r, date) {
-    date = date || today(); if (!r.delai || r.delai < date) return null;
-    var e = null; datesRelance(r).forEach(function (x) { if (x.date <= date) e = x; }); return e;
+    date = date || today(); var e = null;
+    datesRelance(r).forEach(function (x) { if (x.ref >= date && x.date <= date && (!e || x.date >= e.date)) e = x; });
+    return e;
   }
   /* Rendez-vous d'agenda des relances prévues à venir : 8 h 00 (heure de Douala, UTC+1), notification à l'heure du rendez-vous. */
   function agendaRelances(st, rid, url) {
@@ -666,8 +677,8 @@ var Core = (function () {
     return datesRelance(r).filter(function (x) { return x.date > auj || (x.date === auj && avant8h); }).map(function (x) {
       var d = x.date.replace(/-/g, '');
       return { n: x.n, date: x.date, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + x.n + '-' + d + '@lb-ach',
-        titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom,
-        texte: 'Clôture des contributions le ' + frDate(r.delai) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
+        titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom + (x.delai ? '' : ' (échéance du ' + frDate(x.ref) + ')'),
+        texte: (x.delai ? 'Clôture des contributions le ' + frDate(r.delai) : 'Échéance' + (x.lib ? ' « ' + x.lib + ' »' : '') + ' le ' + frDate(x.ref)) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
     });
   }
   function icsRelances(st, rid, url) {
@@ -694,7 +705,10 @@ var Core = (function () {
   /* gras : objet et date entourés d'astérisques, que WhatsApp affiche en gras (pas dans un SMS). */
   function phraseDelai(r, gras) {
     var g = function (t) { return gras ? '*' + t + '*' : t; };
-    if (!r.delai) return 'Les contributions « ' + g(r.nom) + ' » sont en cours.';
+    if (!r.delai) {
+      var ev = prochainEvenement(r);
+      return ev ? 'La prochaine échéance des contributions « ' + g(r.nom) + ' » est fixée au ' + g(frDate(ev.date)) + (ev.lib ? ' (' + ev.lib + ')' : '') + '.' : 'Les contributions « ' + g(r.nom) + ' » sont en cours.';
+    }
     return r.delai < today() ? 'Le délai des contributions « ' + g(r.nom) + ' » était fixé au ' + g(frDate(r.delai)) + '.' : 'Les contributions « ' + g(r.nom) + ' » se clôturent le ' + g(frDate(r.delai)) + '.';
   }
   /* SMS : caractères hors de l'alphabet des SMS remplacés, pour payer le moins de SMS possible. */
@@ -718,12 +732,12 @@ var Core = (function () {
   /* Rappel pour le groupe, avec ou sans les noms. */
   function texteRappel(st, rid, opts) {
     opts = opts || {};
-    var r = rub(st, rid), list = aRelancer(st, rid, opts), passe = r.delai && r.delai < today(), out = [];
+    var r = rub(st, rid), list = aRelancer(st, rid, opts), ech = r.delai || (prochainEvenement(r) || {}).date, passe = ech && ech < today(), out = [];
     out.push('*RAPPEL*'); out.push('*' + caps(r.nom) + '*'); out.push(st.config.chapelle); out.push('');
     out.push(phraseDelai(r, true));
     if (r.taux) out.push('Montant attendu par membre : ' + xaf(r.taux) + '.');
     out.push('');
-    var fin = 'se rapprocher du trésorier' + (r.delai && !passe ? ' avant cette date.' : '.');
+    var fin = 'se rapprocher du trésorier' + (ech && !passe ? ' avant cette date.' : '.');
     if (opts.noms && list.length) {
       out.push('Sauf erreur de notre part, les membres suivants n\'ont pas encore ' + (r.taux ? 'versé toute leur contribution' : 'contribué') + ' :');
       list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
@@ -1271,7 +1285,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

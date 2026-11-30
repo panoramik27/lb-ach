@@ -805,9 +805,10 @@ nav button.on { color: var(--accent); }
   function vRubriques() {
     var e = ex(), t = C.today(), rs = C.rubsOrdered(S);
     var groups = [
-      ['Budget de la chapelle', function (r) { return !r.vente && r.ouverte !== false && r.type !== 'affecte' && (r.budgets || {})[e.id] > 0; }],
+      ['Budget de la chapelle', function (r) { return !r.vente && !r.divers && r.ouverte !== false && r.type !== 'affecte' && (r.budgets || {})[e.id] > 0; }],
+      ['Divers', function (r) { return !r.vente && r.divers && r.ouverte !== false && r.type !== 'affecte'; }],
       ['Fonds affectés', function (r) { return !r.vente && r.ouverte !== false && r.type === 'affecte'; }],
-      ['Hors budget', function (r) { return !r.vente && r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
+      ['Hors budget', function (r) { return !r.vente && !r.divers && r.ouverte !== false && r.type !== 'affecte' && !((r.budgets || {})[e.id] > 0); }],
       ['Clôturées', function (r) { return r.ouverte === false && clotRecente(r, e); }]
     ];
     var h = '<div class="sec-h"><h2>Rubriques</h2><button class="btn sm" data-act="open-r" data-id="">Nouvelle rubrique</button></div><p class="muted">Montants de l\'exercice ' + E(e.libelle) + '. Touchez une rubrique pour la modifier ou sortir son état.</p><button class="btn wide" data-act="open-bud">Saisir le budget ' + E(e.libelle) + '</button>';
@@ -822,7 +823,12 @@ nav button.on { color: var(--accent); }
     groups.forEach(function (g, gi) {
       if (gi === 0) h += artsH;
       var list = rs.filter(g[1]); if (!list.length) return;
-      h += '<h3>' + g[0] + '</h3><div class="list compact">' + list.map(function (r) {
+      h += '<h3>' + g[0] + '</h3>';
+      if (g[0] === 'Divers') {
+        var tdv = C.totalDivers(S, e, e.fin < t ? e.fin : t);
+        h += '<p class="muted">Une seule ligne du budget pour ce qu\'on ne chiffre pas à l\'avance : ' + (tdv.budget ? 'budget ' + E(C.num(tdv.budget)) + ', encaissé ' + E(C.num(tdv.R)) + ' (' + Math.round(tdv.R / tdv.budget * 100) + ' %), dépensé ' + E(C.num(tdv.D)) + ', fonctionnement compris.' : 'aucun budget saisi pour l\'instant.') + '</p>';
+      }
+      h += '<div class="list compact">' + list.map(function (r) {
         var tt = r.periode === 'duree' ? C.totaux(S, r, S.config.dateInitial, t) : C.totaux(S, r, e.debut, e.fin < t ? e.fin : t), b = r.periode === 'duree' ? 0 : (r.budgets || {})[e.id] || 0;
         var right = '', bo = r.type === 'affecte' ? ((r.budgets || {})[e.id] || 0) : 0;
         if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
@@ -833,7 +839,7 @@ nav button.on { color: var(--accent); }
     });
     var arch = rs.filter(function (r) { return r.ouverte === false && !clotRecente(r, e); });
     if (arch.length) h += '<details class="more card"><summary>Archives des exercices précédents (' + arch.length + ')</summary><div class="list compact">' + arch.map(function (r) { return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s">Clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '</span></span></button>'; }).join('') + '</div></details>';
-    h += '<h3>Dépenses de fonctionnement</h3><div class="list compact"><div class="row" style="cursor:default"><span class="row-main"><span class="t">Fonctionnement</span><span class="s">Besoins courants : photocopies, transport, fournitures…</span></span><span class="amt out">' + X(tfo) + '</span></div></div>';
+    h += '<h3>Dépenses de fonctionnement</h3><div class="list compact"><div class="row" style="cursor:default"><span class="row-main"><span class="t">Fonctionnement</span><span class="s">Besoins courants : photocopies, transport, fournitures… Comptées dans le budget Divers.</span></span><span class="amt out">' + X(tfo) + '</span></div></div>';
     return h;
   }
   function moisExercice(e) {
@@ -882,7 +888,9 @@ nav button.on { color: var(--accent); }
   }
   function rubForm(id, r, e) {
     return '<form class="form card" data-form="Rub" data-id="' + (id || '') + '"><label>Nom<input id="r-nom" value="' + E(r.nom) + '" required autocomplete="off"></label>' +
-      segCtl('r-type', r.type === 'affecte' ? 'affecte' : 'chapelle', [['chapelle', 'Rubrique de la chapelle'], ['affecte', 'Fonds affecté']], 'Nature') + '<div>' +
+      segCtl('r-type', r.type === 'affecte' ? 'affecte' : 'chapelle', [['chapelle', 'Rubrique de la chapelle'], ['affecte', 'Fonds affecté']], 'Nature') +
+      segCtl('r-div', r.divers ? 'oui' : 'non', [['non', 'Ligne propre'], ['oui', 'Compté dans Divers']], 'Budget') +
+      '<div id="r-bud-wrap"' + (r.divers ? ' hidden' : '') + '>' +
       '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>' +
       segCtl('r-col', r.collecte === 'globale' ? 'globale' : 'nominative', [['nominative', 'Par adhérent'], ['globale', 'Globale, sans nom']], 'Collecte') +
       segCtl('r-per', r.periode === 'duree' ? 'duree' : 'exercice', [['exercice', 'Exercice (nov. à oct.)'], ['duree', 'Campagne entière']], 'Période suivie') +
@@ -929,7 +937,7 @@ nav button.on { color: var(--accent); }
       h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
       h += contributeurs(r);
       h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
-      if (r.collecte !== 'globale' && r.ouverte !== false) h += relanceBloc(r);
+      if (r.collecte !== 'globale' && r.ouverte !== false && !r.divers) h += relanceBloc(r);
     }
     var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length + (S.ventes || []).filter(function (x) { return x.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
     if (r.ouverte !== false) {
@@ -1236,7 +1244,9 @@ nav button.on { color: var(--accent); }
   }
   function openSheet(type, id) { ui.sheet = { type: type, id: id || null }; ui.confirm = null; ui.fusTarget = ''; renderSheet(); var p = document.querySelector('#sh .panel'); if (p) p.scrollTop = 0; }
   function shBudget() {
-    var e = ex(), rs = C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false && !r.vente; }), tot = 0;
+    var e = ex(), rs = C.rubsOrdered(S).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers; }), tot = 0;
+    var dvs = C.rubsOrdered(S).filter(function (r) { return r.divers && r.ouverte !== false; }), bdv = (S.budgetsDivers || {})[e.id] || 0; tot += bdv;
+    var divRow = '<div class="fe-row bud-row"><span class="fe-n"><span class="t">Divers</span><span class="s">' + E(dvs.map(function (r) { return r.nom; }).concat(['dépenses de fonctionnement']).join(', ')) + '</span></span><input class="fe-mt bud-mt" data-rid="__divers" data-g="c" inputmode="numeric" value="' + (bdv || '') + '" placeholder="0" aria-label="Budget Divers"></div>';
     var row = function (r) {
       var b = (r.budgets || {})[e.id] || 0, g = r.type === 'affecte' ? 'a' : 'c'; if (g === 'c') tot += b;
       return '<div class="fe-row bud-row"><span class="fe-n"><span class="t">' + E(r.nom) + '</span></span><input class="fe-mt bud-mt" data-rid="' + r.id + '" data-g="' + g + '" inputmode="numeric" value="' + (b || '') + '" placeholder="0" aria-label="Budget ' + E(r.nom) + '"></div>';
@@ -1244,7 +1254,7 @@ nav button.on { color: var(--accent); }
     var ch = rs.filter(function (r) { return r.type !== 'affecte'; }).map(row).join(''), af = rs.filter(function (r) { return r.type === 'affecte'; }).map(row).join('');
     return '<div class="panel-h"><h2>Budget ' + E(e.libelle) + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
       '<form class="form" data-form="Bud"><p class="muted">Un montant par rubrique, valable en recettes et en dépenses. Laissez vide une rubrique sans budget.</p>' +
-      '<h3>Budget de la chapelle</h3><div class="list fe-list">' + ch + '</div>' +
+      '<h3>Budget de la chapelle</h3><div class="list fe-list">' + ch + divRow + '</div>' +
       '<p class="bud-total"><span>Total du budget</span><strong id="bud-tot">' + X(tot) + '</strong></p>' +
       (af ? '<h3>Objectifs des collectes</h3><p class="muted">Fonds affectés, comme l\'Opération construction. Ils ont leur propre objectif et ne sont pas comptés dans le budget de la chapelle.</p><div class="list fe-list">' + af + '</div>' : '') +
       '<button class="btn primary wide" type="submit">Enregistrer le budget</button></form>';
@@ -1780,6 +1790,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'a-type') { var aw = $('#a-ben-wrap'); if (aw) aw.hidden = t.value !== 'affecte'; }
     else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
+    else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
     else if (t.id === 'rl-pop') { ui.rlPop = t.value; renderSheet(); }
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
     else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
@@ -1852,8 +1863,8 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var rn = v('#r-nom').trim(); if (!rn) return;
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
-      r.nom = rn; r.type = v('#r-type'); r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
-      r.budgets = r.budgets || {}; var bu = amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];
+      r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
+      r.budgets = r.budgets || {}; var bu = r.divers ? 0 : amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];
       if (r.ouverte === false && !r.dateCloture) r.dateCloture = C.today(); if (r.ouverte !== false) delete r.dateCloture;
       if (!id && ui.pkReturn) {
         var tgt = ui.pkReturn; ui.pkReturn = null;
@@ -1995,7 +2006,9 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (k === 'Bud') {
       var be = ex(), bt = 0;
       Array.prototype.forEach.call(f.querySelectorAll('.bud-mt'), function (inp) {
-        var br = C.rub(S, inp.dataset.rid), bv = amountIn(inp.value); if (!br) return;
+        var bv = amountIn(inp.value);
+        if (inp.dataset.rid === '__divers') { S.budgetsDivers = S.budgetsDivers || {}; if (bv) { S.budgetsDivers[be.id] = bv; bt += bv; } else delete S.budgetsDivers[be.id]; return; }
+        var br = C.rub(S, inp.dataset.rid); if (!br) return;
         br.budgets = br.budgets || {}; if (bv) { br.budgets[be.id] = bv; if (inp.dataset.g === 'c') bt += bv; } else delete br.budgets[be.id];
       });
       closeSheet(); commit('Budget enregistré : ' + C.xaf(bt)); return;

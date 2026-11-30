@@ -53,8 +53,11 @@ var Core = (function () {
     ['Opération construction', 'affecte', true, 'r12'],
     ['Visite prison', 'chapelle', false, 'r6'], ['Visite léproserie', 'chapelle', false, 'r5'], ['Rentrée scolaire', 'chapelle', false, 'r7'],
     ['Noël en partage', 'chapelle', false, 'r8'], ['Projet rentable', 'chapelle', false, 'r2'], ['Amendes', 'chapelle', false, 'r3'],
-    ['Offrandes', 'chapelle', false, 'r4'], ['Soutien presbytérien congrès ACH', 'chapelle', false, 'r10'], ['Divers', 'chapelle', false, 'r11']
+    ['Offrandes', 'chapelle', false, 'r4'], ['Soutien presbytérien congrès ACH', 'chapelle', false, 'r10']
   ];
+  /* « Divers » n'est pas une rubrique : c'est une ligne du budget qui regroupe les recettes qu'on ne peut pas chiffrer
+     à l'avance (rubriques marquées divers) et les dépenses spontanées (fonctionnement). */
+  var DIVERS_INIT = ['AMENDES', 'OFFRANDES'];
   /* Remet les rubriques connues dans l'ordre d'importance ci-dessus ; les autres gardent leur rang à la suite. */
   function ordreImportance(st) {
     var pos = {}, cur = st.rubriques.slice().sort(function (a, b) { return a.ordre - b.ordre; });
@@ -79,17 +82,17 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 13, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 14, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
     var ex = makeExercice(debutEccl(today()));
-    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [], relances: [] };
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [], relances: [], budgetsDivers: {} };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
         libDepense: r[0] === 'Assessment' ? 'Assessment de la paroisse' : '', liste: LISTE_ETAT.indexOf(norm(r[0])) >= 0 ? 'etat' : 'pd',
-        collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice' });
+        collecte: r[0] === 'Offrandes' ? 'globale' : 'nominative', periode: r[2] ? 'duree' : 'exercice', divers: DIVERS_INIT.indexOf(norm(r[0])) >= 0 });
     });
     st.bureaux.push({ debut: ex.debut, membres: FONCTIONS.map(function (f) { return { fonction: f, membreId: '' }; }) });
     return st;
@@ -113,7 +116,7 @@ var Core = (function () {
     var ex = makeExercice(debutEccl(today()));
     st.exercices = [ex]; st.exerciceId = ex.id;
     (st.bureaux || []).forEach(function (b) { if (b.debut > ex.debut) b.debut = ex.debut; });
-    st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; });
+    st.rubriques.forEach(function (r) { r.budgets = {}; r.soldeInitial = 0; r.delai = ''; r.taux = 0; }); st.budgetsDivers = {};
     st.config.soldeInitial = 0; st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0; st.config.soldeInitialAR = 0; st.config.detInitial = ''; st.config.dateInitial = today();
     delete st.demo; delete st.demoV;
     return st;
@@ -263,13 +266,21 @@ var Core = (function () {
   function analyseBudget(st, ex, dateIncl) {
     var rows = [], tb = 0, tr = 0, td = 0;
     rubsOrdered(st).forEach(function (r) {
-      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte' || r.vente) return;
+      var b = (r.budgets || {})[ex.id] || 0; if (!b || r.type === 'affecte' || r.vente || r.divers) return;
       var t = totaux(st, r, ex.debut, dateIncl);
       rows.push({ nom: r.nom, nomD: r.libDepense || r.nom, budget: b, R: t.R, D: t.D }); tb += b; tr += t.R; td += t.D;
     });
+    var dv = totalDivers(st, ex, dateIncl);
+    if (dv.budget) { rows.push({ nom: 'Divers', nomD: 'Divers', budget: dv.budget, R: dv.R, D: dv.D }); tb += dv.budget; tr += dv.R; td += dv.D; }
     return { rows: rows, budget: tb, R: tr, D: td };
   }
 
+  /* Ligne « Divers » du budget : recettes des rubriques marquées divers, dépenses qui leur sont imputées et dépenses de fonctionnement. */
+  function totalDivers(st, ex, dateIncl) {
+    var R = 0, D = 0;
+    st.rubriques.forEach(function (r) { if (!r.divers || r.vente || r.type === 'affecte') return; var t = totaux(st, r, ex.debut, dateIncl); R += t.R; D += t.D; });
+    return { budget: (st.budgetsDivers || {})[ex.id] || 0, R: R, D: D + totalFonctionnement(st, ex.debut, dateIncl) };
+  }
   function depLabel(st, o) {
     var r = o.rubriqueId ? rub(st, o.rubriqueId) : null, m = (o.libelle || '').trim();
     return r ? (r.libDepense || r.nom) : (m || 'Fonctionnement');
@@ -291,6 +302,17 @@ var Core = (function () {
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
     // 12 : rubriques rangées par ordre d'importance (inscription, assessment, retraite spirituelle…)
     if ((st.depV || 0) < 12) ordreImportance(st);
+    // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
+    st.budgetsDivers = st.budgetsDivers || {};
+    if ((st.depV || 0) < 14) {
+      st.rubriques.forEach(function (r) { if (!r.vente && r.type !== 'affecte' && DIVERS_INIT.indexOf(norm(r.nom)) >= 0) r.divers = true; });
+      st.rubriques.filter(function (r) { return norm(r.nom) === 'DIVERS' && !r.vente; }).forEach(function (r) {
+        Object.keys(r.budgets || {}).forEach(function (k) { st.budgetsDivers[k] = (st.budgetsDivers[k] || 0) + r.budgets[k]; });
+        r.budgets = {};
+        var sert = st.operations.some(function (o) { return o.rubriqueId === r.id; }) || (st.ventes || []).some(function (x) { return x.rubriqueId === r.id; });
+        if (sert) r.divers = true; else st.rubriques = st.rubriques.filter(function (x) { return x !== r; });
+      });
+    }
     st.depV = Math.max(st.depV || 0, DEPV);
     return st;
   }
@@ -1195,7 +1217,7 @@ var Core = (function () {
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
     soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
-    seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, parRubrique: parRubrique,
+    seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,

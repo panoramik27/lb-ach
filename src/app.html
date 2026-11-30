@@ -979,7 +979,7 @@ nav button.on { color: var(--accent); }
       else {
         var sms = !!x.m.sansWa, msg = C.messageRelance(S, r.id, x.m.id, sms);
         var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
-        btn = '<a class="btn sm' + (x.aFaire ? ' primary' : '') + '" href=""' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+        btn = '<a class="btn sm' + (x.aFaire ? ' primary' : '') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
       }
       return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s) + '</span></button>' + btn + '</div>';
     }).join('') + '</div>';

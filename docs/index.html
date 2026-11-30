@@ -1715,7 +1715,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-4e83d94', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-1de6efd', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2398,7 +2398,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       else {
         var sms = !!x.m.sansWa, msg = C.messageRelance(S, r.id, x.m.id, sms);
         var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
-        btn = '<a class="btn sm' + (x.aFaire ? ' primary' : '') + '" href=""' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+        btn = '<a class="btn sm' + (x.aFaire ? ' primary' : '') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
       }
       return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s) + '</span></button>' + btn + '</div>';
     }).join('') + '</div>';

@@ -955,7 +955,8 @@ var Core = (function () {
   function joursAvant(iso, n) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - n)).toISOString().slice(0, 10); }
   function datesRelance(r) {
     if (!r.delai) return [];
-    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n > 0; }).sort(function (a, b) { return b - a; })
+    // 0 = le jour même du délai
+    return (r.relances || RELANCES_DEFAUT).filter(function (n) { return n >= 0; }).sort(function (a, b) { return b - a; })
       .map(function (n, i) { return { n: i + 1, jours: n, date: joursAvant(r.delai, n) }; });
   }
   /* Relance en cours : la dernière date prévue déjà atteinte, tant que le délai n'est pas dépassé. */
@@ -1597,7 +1598,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-5141327', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-6fcd031', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2218,7 +2219,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       segCtl('r-st', r.ouverte === false ? 'close' : 'ouverte', [['ouverte', 'Ouverte'], ['close', 'Clôturée']], 'Statut') +
       '<label>Intitulé de ses dépenses dans le rapport (facultatif)<input id="r-ld" value="' + E(r.libDepense || '') + '" placeholder="Ex. Assessment de la paroisse" autocomplete="off"></label>' +
       '<div class="grid2"><label>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
-      (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant le délai)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] || '') + '" placeholder="Aucune"></label>'; }).join('') + '</div></div>'; })() +
+      (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant le délai, 0 = le jour même)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] != null ? rl[i] : '') + '" placeholder="Aucune"></label>'; }).join('') + '</div></div>'; })() +
       '<label>Montant habituel (facultatif, proposé à la saisie)<input id="r-md" inputmode="numeric" value="' + (r.montantDefaut || '') + '" placeholder="Aucun"></label>' +
       '<label>Solde reporté à l\'ouverture (fonds affecté seulement)<input id="r-si" inputmode="numeric" value="' + (r.soldeInitial || '') + '" placeholder="0"></label>' +
       '<p class="muted">Un fonds affecté (Opération construction, aide à un membre…) appartient à sa cause : son solde est déduit du solde réel de la chapelle.</p>' +
@@ -3199,7 +3200,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
       r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux'));
-      r.relances = [0, 1, 2].map(function (i) { return parseInt(v('#r-rel' + i), 10) || 0; }).filter(function (n) { return n > 0; }); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
+      r.relances = [0, 1, 2].map(function (i) { var tx = String(v('#r-rel' + i) || '').trim(); return tx === '' ? -1 : parseInt(tx, 10); }).filter(function (n) { return n >= 0; }); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
       r.budgets = r.budgets || {}; var bu = r.divers ? 0 : amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];
       if (r.ouverte === false && !r.dateCloture) r.dateCloture = C.today(); if (r.ouverte !== false) delete r.dateCloture;
       if (!id && ui.pkReturn) {

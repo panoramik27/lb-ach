@@ -554,7 +554,12 @@ var Core = (function () {
     var d = String(st.config.numeroOM || '').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, '');
     return /^6\d{8}$/.test(d) ? d.slice(0, 3) + ' ' + d.slice(3, 5) + ' ' + d.slice(5, 7) + ' ' + d.slice(7) : '';
   }
-  function ligneVersement(st, g) { var n = numeroOM(st); return n ? 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.' : 'Merci de vous rapprocher du trésorier.'; }
+  /* Ligne de paiement des messages privés ; avec le numéro Orange Money, on demande le justificatif en réponse (WhatsApp) ou le SMS de confirmation (SMS). */
+  function ligneVersement(st, g, sms) {
+    var n = numeroOM(st); if (!n) return 'Merci de vous rapprocher du trésorier.';
+    return 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.\n' +
+      (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
+  }
   function signature(st) { return (st.config.signature || '').trim() || signatureCourte(st.config.tresorier); }
   function texteListe(st, rubId, opts) {
     var d = dataRubrique(st, rubId, opts), out = [];
@@ -739,7 +744,7 @@ var Core = (function () {
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
-    l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }));
+    l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms));
     l.push('Le Trésorier, ' + signature(st));
     var t = l.join('\n');
     return sms ? gsm7(t) : t;
@@ -758,7 +763,7 @@ var Core = (function () {
       list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
       out.push(''); out.push('Ils sont priés de ' + fin);
     } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
-    if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*.');
+    if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
     out.push('Merci à tous ceux qui ont déjà contribué.');
     out.push(''); out.push('Le Trésorier'); out.push(signature(st));
     return out.join('\n');
@@ -1113,7 +1118,7 @@ var Core = (function () {
       'Lors de la mensuelle ' + de + nomM + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
       x.verse && gm.taux ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.taux)) + ' de participation au gâteau. Il reste ' + xaf(gm.taux - x.verse) + '.'
         : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.taux ? ' (' + g(xaf(gm.taux)) + ')' : '') + '.',
-      ligneVersement(st, g), 'Le Trésorier, ' + signature(st)];
+      ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
   function texteAnniversaires(st, mois) {

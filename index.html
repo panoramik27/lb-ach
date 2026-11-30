@@ -194,6 +194,13 @@ details.more.card summary { padding-block: 0; }
 .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .seg2 button { line-height: 1.2; padding: 4px 6px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
 .seg2 button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.mgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mgrid button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.mgrid b { font-size: 14px; font-weight: 600; }
+.mgrid small { font-size: 12px; color: var(--muted); }
+.mgrid button.zero b { color: var(--muted); font-weight: 500; }
+.mgrid button.on { background: var(--accent-soft); border-color: var(--accent); }
+.mgrid button.on b, .mgrid button.on small { color: var(--accent); }
 .oblig { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .picker.vide, .fld.vide .seg2 button { border-style: dashed; border-color: color-mix(in srgb, var(--warn-ink) 50%, var(--line)); }
 .picker.manque, .fld.manque .seg2 button, input.manque { border-style: solid; border-color: var(--out); }
@@ -1703,7 +1710,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-ad51759', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261130-b7e4052', VERSION_DATE = '30/11/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2623,7 +2630,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function shAnniv(mois) {
     var l = C.annivDuMois(S, mois), nomM = C.MOIS[+mois - 1], sans = S.membres.filter(function (m) { return !m.anniv; }).sort(C.byName);
     var h = '<div class="panel-h"><h2>Anniversaires</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
-      '<label>Mois<select id="an-mois">' + C.MOIS.map(function (x, i) { var mo = C.pad(i + 1), n = C.annivDuMois(S, mo).length; return '<option value="' + mo + '"' + (mo === mois ? ' selected' : '') + '>' + x.charAt(0).toUpperCase() + x.slice(1) + ' (' + n + ')</option>'; }).join('') + '</select></label>';
+      moisGrille('an', mois);
     h += '<div class="sec-h"><h3>' + nomM.charAt(0).toUpperCase() + nomM.slice(1) + '</h3><span class="amt">' + l.length + '</span></div>';
     h += l.length ? '<div class="list">' + l.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + C.annivTexte(m.anniv).slice(0, 2) + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + C.annivTexte(m.anniv) + '</span></span></button>'; }).join('') + '</div>' +
       '<button class="btn sm wide" data-act="wa" data-kind="anniv" data-id="' + mois + '">Copier l\'annonce pour WhatsApp</button>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
@@ -2634,10 +2641,18 @@ if (typeof module !== 'undefined') module.exports = Core;
     return h;
   }
   /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
+  /* Les 12 mois en grille de boutons, avec le nombre d'anniversaires de chacun (au lieu d'une liste déroulante). */
+  var MOIS_ABR = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
+  function moisGrille(cle, cur) {
+    return '<div class="fld"><span class="fl">Mois</span><div class="mgrid" role="group" aria-label="Mois">' + MOIS_ABR.map(function (x, i) {
+      var mo = C.pad(i + 1), n = C.annivDuMois(S, mo).length;
+      return '<button type="button" class="' + (mo === cur ? 'on' : '') + (n ? '' : ' zero') + '" aria-pressed="' + (mo === cur) + '" data-act="mois" data-for="' + cle + '" data-v="' + mo + '"><b>' + x + '</b><small>' + (n ? n + ' anniv.' : 'aucun') + '</small></button>';
+    }).join('') + '</div></div>';
+  }
   function gateauBloc(mm) {
     var gm = C.gateauMois(S, mm); if (!gm) return '';
     var nomM = C.MOIS[+mm - 1];
-    var h = '<h3 id="gateau">Gâteau de la mensuelle</h3><label>Mois<select id="g-mois">' + C.MOIS.map(function (x, i) { var mo = C.pad(i + 1); return '<option value="' + mo + '"' + (mo === mm ? ' selected' : '') + '>' + x.charAt(0).toUpperCase() + x.slice(1) + ' (' + C.annivDuMois(S, mo).length + ')</option>'; }).join('') + '</select></label>';
+    var h = '<h3 id="gateau">Gâteau de la mensuelle</h3>' + moisGrille('g', mm);
     if (!gm.fetes.length) return h + '<p class="empty">Aucun anniversaire en ' + nomM + ' : pas de cotisation ce mois-là.</p>';
     h += '<p class="muted">Fêtés : ' + gm.fetes.map(function (f) { return E(f.nom) + ' (' + C.annivTexte(f.anniv).slice(0, 2) + ')'; }).join(', ') + '.<br>' + (gm.taux ? X(gm.taux) + ' par membre' : 'Montant par membre non fixé') + (gm.r.fetesCotisent ? '' : ', les membres fêtés ne cotisent pas') + '.</p>' +
       '<div class="card"><div class="kv"><span>Parts payées</span><span class="amt">' + gm.nPaye + ' sur ' + gm.lignes.length + '</span></div><div class="kv"><span>Attendu</span><span class="amt">' + X(gm.attendu) + '</span></div><div class="kv strong"><span>Encaissé</span><span class="amt">' + X(gm.encaisse) + '</span></div></div>';
@@ -3118,6 +3133,11 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       try { navigator.clipboard.writeText(txt).then(function () { toast('Texte copié : collez-le dans le groupe WhatsApp.'); }, shown); } catch (e) { shown(); }
       return;
     }
+    if (a === 'mois') {
+      if (b.dataset.for === 'an' && ui.sheet && ui.sheet.type === 'an') { ui.sheet.id = b.dataset.v; renderSheet(); }
+      else if (b.dataset.for === 'g') { ui.gMois = b.dataset.v; renderSheet(); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 50); }
+      return;
+    }
     if (a === 'open-gateau') { var ra = C.rubAnniv(S); if (!ra) return; ui.gMois = id; openOver('r', ra.id); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 80); return; }
     if (a === 'open-an') { ui.an = null; openSheet('an', id || C.today().slice(5, 7)); return; }
     if (a === 'an-an') { var at = $('#an-txt') ? $('#an-txt').value : '', ar = C.parseAnniversaires(S, at); if (!ar.length) { toast('Collez d\'abord la liste : une personne par ligne, avec sa date.'); manque($('#an-txt')); return; } ui.an = ar; renderSheet(); return; }
@@ -3325,8 +3345,6 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'a-type') { var aw = $('#a-ben-wrap'); if (aw) aw.hidden = t.value !== 'affecte'; }
     else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
-    else if (t.id === 'an-mois' && ui.sheet && ui.sheet.type === 'an') { ui.sheet.id = t.value; renderSheet(); }
-    else if (t.id === 'g-mois') { ui.gMois = t.value; renderSheet(); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 50); }
     else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
     else if (t.id === 'r-sd') { var ew = $('#r-evt-wrap'); if (ew) ew.hidden = t.value === 'non'; }
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }

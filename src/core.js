@@ -85,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 17, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 19, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -307,12 +307,19 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 19 : nom du trésorier sous la forme courte « Prénom NOM » (« NOM POSTNOM Prénom » devient « Prénom NOM »)
+    if ((st.depV || 0) < 19) {
+      var w = String(st.config.tresorier || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
+      if (maj.length >= 2 && pre.length) st.config.tresorier = pre.join(' ') + ' ' + maj[0];
+    }
+    // 18 : le gâteau devient un fonds affecté (reliquat réservé), avec une part par membre et par mensuelle
+    if ((st.depV || 0) < 18) st.rubriques.forEach(function (r) { if (!r.anniv) return; r.type = 'affecte'; delete r.divers; if (r.part === undefined) r.part = r.taux || 1000; r.taux = 0; r.sansDate = true; });
     // 17 : un seul nom du trésorier ; la signature courte des messages, si elle a été saisie, devient ce nom
     if ((st.depV || 0) < 17) { if (st.config.signature && st.config.signature.trim()) st.config.tresorier = st.config.signature.trim(); delete st.config.signature; }
     // 16 : rubrique « Anniversaires » (gâteau de la mensuelle), 1 000 par membre, les fêtés ne cotisent pas, comptée dans Divers
     if ((st.depV || 0) < 16 && !st.rubriques.some(function (r) { return r.anniv; }) && st.membres.length)
-      st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
-        libDepense: 'Gâteau d\'anniversaire', liste: 'etat', collecte: 'nominative', periode: 'exercice', divers: true, sansDate: true, anniv: true, taux: 1000, fetesCotisent: false });
+      st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'affecte', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
+        libDepense: 'Gâteau d\'anniversaire', liste: 'etat', collecte: 'nominative', periode: 'exercice', sansDate: true, anniv: true, part: 1000, fetesCotisent: false });
     // 15 : Inscription et Assessment sont des contributions continues, sans date d'événement
     if ((st.depV || 0) < 15) st.rubriques.forEach(function (r) { if (SANS_DATE.indexOf(norm(r.nom)) >= 0) r.sansDate = true; });
     if ((st.depV || 0) < 14) {
@@ -718,7 +725,7 @@ var Core = (function () {
   function icsRelances(st, rid, url) { return icsFichier('Relances', agendaRelances(st, rid, url)); }
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
-    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
+    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && !r.anniv && r.collecte !== 'globale'; }).map(function (r) {
       var e = etapeRelance(r, date); if (!e) return null;
       var n = aRelancer(st, r.id).filter(function (x) { return x.aFaire; }).length;
       return n ? { r: r, etape: e, n: n } : null;
@@ -1097,29 +1104,55 @@ var Core = (function () {
       return { brut: l, nom: nom, anniv: ok ? pad(mo) + '-' + pad(j) : '', membreId: mm ? mm.id : '', sugg: sg.slice(0, 4) };
     }).filter(Boolean);
   }
-  /* ---------- Gâteau des anniversaires : cotisation du mois, par membre ---------- */
+  /* ---------- Gâteau des anniversaires : une cotisation par mensuelle ----------
+     Chaque mensuelle fête les anniversaires de son mois et ceux des mois précédents restés sans mensuelle.
+     Une part par membre et par mensuelle (les fêtés exemptés sauf réglage), non reportée si elle n'est pas payée.
+     La rubrique est un fonds affecté : le reliquat reste réservé aux anniversaires suivants. */
   function rubAnniv(st) { return st.rubriques.filter(function (r) { return r.anniv && r.ouverte !== false; })[0] || null; }
-  /* Mois « MM » rapporté à l'exercice en cours (novembre à octobre) : « AAAA-MM ». */
-  function moisAnnee(st, mm) { var e = exCourant(st); return (mm >= e.debut.slice(5, 7) ? e.debut.slice(0, 4) : e.fin.slice(0, 4)) + '-' + mm; }
-  function gateauMois(st, mm) {
-    var r = rubAnniv(st); if (!r) return null;
-    var ym = moisAnnee(st, mm), fetes = annivDuMois(st, mm), ids = fetes.map(function (m) { return m.id; }), taux = r.taux || 0, tot = {}, rel = {}, enc = 0;
-    st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && valid(st, o) && o.date.slice(0, 7) === ym) { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } });
-    (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && x.date.slice(0, 7) === ym) { var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p; } });
-    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
-      var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, taux - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: taux ? v >= taux : v > 0 };
-    }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
-    return { r: r, ym: ym, mm: mm, fetes: fetes, lignes: lignes, taux: taux, attendu: taux * lignes.length, encaisse: enc, nPaye: lignes.filter(function (x) { return x.paye; }).length };
+  function moisSuivant(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) + 1; if (m > 12) { m = 1; y++; } return y + '-' + pad(m); }
+  /* Mois (AAAA-MM) après « apres » jusqu'à « jusqua » compris ; sans « apres », le seul mois « jusqua ». Douze au plus. */
+  function moisEntre(apres, jusqua) { var out = [], ym = apres ? moisSuivant(apres) : jusqua; while (ym <= jusqua && out.length < 12) { out.push(ym); ym = moisSuivant(ym); } return out; }
+  function periodesGateau(st, auj) {
+    auj = auj || today();
+    var se = seancesSorted(st), res = [];
+    se.forEach(function (x, i) { var p = i ? se[i - 1] : null; res.push({ id: x.id, seance: x, debut: p ? p.date : '', fin: x.date, mois: moisEntre(p ? p.date.slice(0, 7) : '', x.date.slice(0, 7)) }); });
+    var last = se[se.length - 1];
+    if (!last || last.date < auj) { var mo = moisEntre(last ? last.date.slice(0, 7) : '', auj.slice(0, 7)); if (mo.length) res.push({ id: 'prochaine', seance: null, debut: last ? last.date : '', fin: '', mois: mo }); }
+    return res;
   }
+  /* Période du gâteau en cours : la prochaine mensuelle (créée à l'avance ou pas encore), sinon la dernière tenue. */
+  function periodeCourante(st, auj) {
+    auj = auj || today(); var ps = periodesGateau(st, auj);
+    return ps.filter(function (p) { return !p.fin || p.fin >= auj; })[0] || ps[ps.length - 1] || null;
+  }
+  function libPeriode(p) { return p.seance ? 'mensuelle du ' + frDate(p.fin) : 'prochaine mensuelle'; }
+  function moisPeriode(p) { return listeNoms(p.mois.map(function (ym) { return MOIS[+ym.slice(5) - 1]; })); }
+  function gateauPeriode(st, p, auj) {
+    var r = rubAnniv(st); if (!r || !p) return null;
+    auj = auj || today();
+    var mm = p.mois.map(function (ym) { return ym.slice(5); }), part = r.part || 0, tot = {}, rel = {}, enc = 0, dep = 0;
+    var dans = function (d) { return d > p.debut && (!p.fin || d <= p.fin); };
+    var fetes = st.membres.filter(function (m) { return m.anniv && mm.indexOf(m.anniv.slice(0, 2)) >= 0; })
+      .sort(function (a, b) { return (mm.indexOf(a.anniv.slice(0, 2)) - mm.indexOf(b.anniv.slice(0, 2))) || (a.anniv < b.anniv ? -1 : a.anniv > b.anniv ? 1 : byName(a, b)); });
+    var ids = fetes.map(function (m) { return m.id; });
+    st.operations.forEach(function (o) { if (o.rubriqueId !== r.id || !valid(st, o) || !dans(o.date)) return; if (o.sens === 'R') { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } else if (o.sens === 'D') dep += o.montant; });
+    (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && dans(x.date)) { var q = rel[x.membreId] || { n: 0, date: '' }; q.n++; if (x.date >= q.date) { q.date = x.date; q.canal = x.canal; } rel[x.membreId] = q; } });
+    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
+      var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, part - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: part ? v >= part : v > 0 };
+    }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
+    return { r: r, p: p, fetes: fetes, lignes: lignes, part: part, attendu: part * lignes.length, encaisse: enc, depense: dep, nPaye: lignes.filter(function (x) { return x.paye; }).length,
+      tenue: !!(p.fin && p.fin < auj), reserve: soldeRubrique(st, r, auj) };
+  }
+  function gateauCourant(st, auj) { return gateauPeriode(st, periodeCourante(st, auj), auj); }
   function listeNoms(noms) { return noms.length < 2 ? noms.join('') : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
-  function messageGateau(st, mm, mid, sms) {
-    var gm = gateauMois(st, mm), m = membre(st, mid), x = gm.lignes.filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
-    var g = function (t) { return sms ? t : '*' + t + '*'; }, nomM = MOIS[+mm - 1], de = /^[aeiouy]/i.test(nomM) ? 'd\'' : 'de ';
+  function messageGateau(st, mid, sms) {
+    var gm = gateauCourant(st), m = membre(st, mid), x = gm.lignes.filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
+    var g = function (t) { return sms ? t : '*' + t + '*'; };
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',',
-      'Lors de la mensuelle ' + de + nomM + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
-      x.verse && gm.taux ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.taux)) + ' de participation au gâteau. Il reste ' + xaf(gm.taux - x.verse) + '.'
-        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.taux ? ' (' + g(xaf(gm.taux)) + ')' : '') + '.',
+      'Lors de la ' + libPeriode(gm.p) + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
+      x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau. Il reste ' + xaf(gm.part - x.verse) + '.'
+        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
       ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
@@ -1144,14 +1177,17 @@ var Core = (function () {
         titre: 'Anniversaire : ' + m.nom, texte: 'Envoyer les vœux du Bureau : ouvrir LB ACH, écran Caisse, carte « Anniversaire du jour ». ' + url };
     }));
   }
-  function texteAnniversaires(st, mois) {
-    var l = annivDuMois(st, mois), out = [], ra = rubAnniv(st);
-    out.push('*ANNIVERSAIRES DU MOIS ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'D\'' : 'DE ') + caps(MOIS[+mois - 1]) + '*'); out.push(st.config.chapelle); out.push('');
-    if (!l.length) out.push('Aucun anniversaire ce mois-ci.');
+  function texteAnniversaires(st) {
+    var p = periodeCourante(st), out = [], ra = rubAnniv(st);
+    if (!p) return '';
+    var l = st.membres.filter(function (m) { return m.anniv && p.mois.some(function (ym) { return ym.slice(5) === m.anniv.slice(0, 2); }); })
+      .sort(function (a, b) { var mm = p.mois.map(function (ym) { return ym.slice(5); }); return (mm.indexOf(a.anniv.slice(0, 2)) - mm.indexOf(b.anniv.slice(0, 2))) || (a.anniv < b.anniv ? -1 : 1); });
+    out.push('*ANNIVERSAIRES ' + (p.mois.length === 1 && /^[aeiouy]/i.test(MOIS[+p.mois[0].slice(5) - 1]) ? 'D\'' : 'DE ') + caps(moisPeriode(p)) + '*'); out.push(st.config.chapelle); out.push('');
+    if (!l.length) out.push('Aucun anniversaire à fêter.');
     else {
-      out.push('Lors de la mensuelle ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'd\'' : 'de ') + MOIS[+mois - 1] + ', nous fêterons ' + (l.length > 1 ? 'les anniversaires de :' : 'l\'anniversaire de :'));
+      out.push('Lors de la ' + libPeriode(p) + ', nous fêterons ' + (l.length > 1 ? 'les anniversaires de :' : 'l\'anniversaire de :'));
       l.forEach(function (m) { out.push('• ' + annivTexte(m.anniv) + ' : ' + m.nom); });
-      if (ra && ra.taux) out.push('', 'Participation au gâteau : *' + xaf(ra.taux) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
+      if (ra && ra.part) out.push('', 'Participation au gâteau : *' + xaf(ra.part) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
       out.push(''); out.push('Joyeux anniversaire à chacun !');
     }
     out.push(''); out.push('Le Trésorier'); out.push(signature(st));
@@ -1404,7 +1440,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

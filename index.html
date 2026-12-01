@@ -397,7 +397,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 16, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 17, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -619,6 +619,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 17 : un seul nom du trésorier ; la signature courte des messages, si elle a été saisie, devient ce nom
+    if ((st.depV || 0) < 17) { if (st.config.signature && st.config.signature.trim()) st.config.tresorier = st.config.signature.trim(); delete st.config.signature; }
     // 16 : rubrique « Anniversaires » (gâteau de la mensuelle), 1 000 par membre, les fêtés ne cotisent pas, comptée dans Divers
     if ((st.depV || 0) < 16 && !st.rubriques.some(function (r) { return r.anniv; }) && st.membres.length)
       st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
@@ -857,10 +859,6 @@ var Core = (function () {
     blocks = blocks.concat(sigEtat(st));
     return { title: LNOM[d.nature] + r.nom, file: LFIC[d.nature] + r.nom + ' ' + d.date, blocks: blocks, chiffres: { R: d.totR, D: d.totD, solde: d.solde, n: d.lignes.length } };
   }
-  function signatureCourte(nom) {
-    var w = String(nom || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
-    return maj.length && pre.length ? pre.join(' ') + ' ' + maj[0] : w.join(' ');
-  }
   /* Numéro Orange Money du trésorier pour les versements, écrit « 6XX XX XX XX » ; vide s'il n'est pas renseigné. */
   function numeroOM(st) {
     var d = String(st.config.numeroOM || '').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, '');
@@ -872,7 +870,8 @@ var Core = (function () {
     return 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.\n' +
       (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
   }
-  function signature(st) { return (st.config.signature || '').trim() || signatureCourte(st.config.tresorier); }
+  /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
+  function signature(st) { return (st.config.tresorier || '').trim(); }
   function texteListe(st, rubId, opts) {
     var d = dataRubrique(st, rubId, opts), out = [];
     out.push('*' + LTIT[d.nature] + '*');
@@ -1013,19 +1012,22 @@ var Core = (function () {
         texte: (x.delai ? 'Clôture des contributions le ' + frDate(r.delai) : 'Échéance' + (x.lib ? ' « ' + x.lib + ' »' : '') + ' le ' + frDate(x.ref)) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
     });
   }
-  function icsRelances(st, rid, url) {
+  /* Fichier agenda : un événement de 8 h par entrée, avec une alerte à l'heure ; rrule pour un rappel annuel. */
+  function icsFichier(prodid, evs) {
     var esc = function (t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
     var now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-    var l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LB ACH//Relances//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-    agendaRelances(st, rid, url).forEach(function (e) {
-      l.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + now, 'DTSTART:' + e.debut, 'DTEND:' + e.fin, 'SUMMARY:' + esc(e.titre), 'DESCRIPTION:' + esc(e.texte),
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.titre), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+    var l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LB ACH//' + prodid + '//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    evs.forEach(function (e) {
+      l.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + now, 'DTSTART:' + e.debut, 'DTEND:' + e.fin);
+      if (e.rrule) l.push('RRULE:' + e.rrule);
+      l.push('SUMMARY:' + esc(e.titre), 'DESCRIPTION:' + esc(e.texte), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.titre), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
     });
     l.push('END:VCALENDAR');
     // Lignes longues repliées (une espace en tête de la suite), comme le veut le format des agendas
     var plie = function (x) { var o = []; while (x.length > 30) { o.push(x.slice(0, 30)); x = ' ' + x.slice(30); } o.push(x); return o.join('\r\n'); };
     return l.map(plie).join('\r\n') + '\r\n';
   }
+  function icsRelances(st, rid, url) { return icsFichier('Relances', agendaRelances(st, rid, url)); }
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
     return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
@@ -1433,6 +1435,27 @@ var Core = (function () {
       ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
+  /* ---------- Vœux du Bureau le jour de l'anniversaire ---------- */
+  function annivJour(st, date) { var mj = (date || today()).slice(5); return st.membres.filter(function (m) { return m.anniv === mj; }).sort(byName); }
+  function voeuxDu(st, mid, date) { return (st.voeux || []).filter(function (v) { return v.membreId === mid && v.date === date; })[0] || null; }
+  function messageVoeux(st, mid, sms) {
+    var m = membre(st, mid), g = function (t) { return sms ? t : '*' + t + '*'; };
+    var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
+    var t = [g('Joyeux anniversaire, ' + (pres ? 'Président' : 'membre ' + m.nom) + ' !'),
+      'En ce jour, le Bureau de l\'ACH de la ' + st.config.chapelle + ' vous adresse ses vœux les plus fraternels.',
+      'Que le Seigneur vous bénisse, vous garde et vous accorde une nouvelle année de santé, de paix et de joie.',
+      'Pour le Bureau,', 'Le Trésorier, ' + signature(st)].join('\n');
+    return sms ? gsm7(t) : t;
+  }
+  /* Agenda : un rappel chaque année à 8 h le jour de l'anniversaire de chaque membre qui a une date. */
+  function icsAnniversaires(st, url) {
+    var an = today().slice(0, 4);
+    return icsFichier('Anniversaires', st.membres.filter(function (m) { return m.anniv; }).sort(byName).map(function (m) {
+      var d = an + m.anniv.replace('-', '');
+      return { uid: 'anniv-' + m.id + '@lb-ach', debut: d + 'T070000Z', fin: d + 'T071500Z', rrule: 'FREQ=YEARLY',
+        titre: 'Anniversaire : ' + m.nom, texte: 'Envoyer les vœux du Bureau : ouvrir LB ACH, écran Caisse, carte « Anniversaire du jour ». ' + url };
+    }));
+  }
   function texteAnniversaires(st, mois) {
     var l = annivDuMois(st, mois), out = [], ra = rubAnniv(st);
     out.push('*ANNIVERSAIRES DU MOIS ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'D\'' : 'DE ') + caps(MOIS[+mois - 1]) + '*'); out.push(st.config.chapelle); out.push('');
@@ -1693,7 +1716,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, signature: signature, signatureCourte: signatureCourte, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1715,7 +1738,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261130-1de6efd', VERSION_DATE = '30/11/2026';
+  var VERSION = '20261201-d7dd427', VERSION_DATE = '01/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -1977,6 +2000,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
+    var anj = C.annivJour(S, t);
+    if (anj.length) h += '<div class="card"><h3>' + (anj.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour') + '</h3><p class="muted">Vœux au nom du Bureau, à envoyer aujourd\'hui.</p><div class="list">' + anj.map(voeuxLigne).join('') + '</div></div>';
     var anm = C.annivDuMois(S, t.slice(5, 7));
     if (anm.length) h += '<div class="card"><div class="sec-h" style="margin:0"><h3>Anniversaires ' + (/^[aeiouy]/i.test(C.MOIS[+t.slice(5, 7) - 1]) ? 'd\'' : 'de ') + C.MOIS[+t.slice(5, 7) - 1] + '</h3><button type="button" class="btn sm" data-act="open-an" data-id="' + t.slice(5, 7) + '">Voir</button></div><p class="muted">' +
       anm.map(function (m) { return C.annivTexte(m.anniv).slice(0, 2) + ' ' + E(m.nom); }).join(' · ') + '</p>' +
@@ -2472,7 +2497,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         (e.debut > bu.debut ? '<button type="button" class="btn sm" data-act="new-bureau">Saisir le bureau de l\'exercice ' + E(e.libelle.replace(' (exemple)', '')) + '</button>' : '') + '</div>';
     }
     h += '<form class="card form" data-form="Doc"><h3>Textes des documents</h3><label>Trésorier signataire<input id="c-tr" value="' + E(c.tresorier) + '"></label>' +
-      '<label>Signature des messages WhatsApp et SMS<input id="c-sig" value="' + E(C.signature(S)) + '" autocomplete="off"></label><p class="muted">Les rapports et documents gardent le nom complet ci-dessus. Les messages (relances, listes, annonces) sont signés « Le Trésorier, » suivi de ce nom.</p>' +
+      '<p class="muted">Ce nom est repris tel quel dans les rapports, les états et à la fin des messages WhatsApp et SMS.</p>' +
       '<label>Numéro Orange Money pour les versements<input id="c-om" inputmode="tel" value="' + E(C.numeroOM(S) || c.numeroOM || '') + '" placeholder="6XX XX XX XX" autocomplete="off"></label><p class="muted">Indiqué dans les messages de relance. Laisser vide pour ne pas le mettre.</p>' +
       '<label>En-tête (une ligne par niveau, * en début de ligne pour le gras)<textarea id="c-ent" rows="7">' + E(c.entete) + '</textarea></label>' +
       '<label>Verset<textarea id="c-ver" rows="3">' + E(c.verset) + '</textarea></label><label>Référence du verset<input id="c-ref" value="' + E(c.versetRef) + '"></label>' +
@@ -2641,11 +2666,12 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<button class="btn sm wide" data-act="wa" data-kind="anniv" data-id="' + mois + '">Copier l\'annonce pour WhatsApp</button>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
     var gm = C.gateauMois(S, mois);
     if (gm && gm.fetes.length) h += '<div class="card"><h3>Gâteau</h3><p class="muted">Parts payées : ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p><button type="button" class="btn sm wide" data-act="open-gateau" data-id="' + mois + '">Suivre les cotisations et relancer</button></div>';
+    var nAn = S.membres.filter(function (m) { return m.anniv; }).length;
+    if (nAn) h += '<div class="card"><h3>Rappel dans l\'agenda</h3><p class="muted">Un rappel chaque année à 8 h, le jour de l\'anniversaire de chacun des ' + nAn + ' membres datés, pour envoyer les vœux du Bureau depuis l\'écran Caisse.</p><button type="button" class="btn sm wide" data-act="ics-anniv">Ajouter les anniversaires à l\'agenda</button></div>';
     h += collerAnniv();
     if (sans.length) h += '<details class="more"><summary>Sans date d\'anniversaire (' + sans.length + ')</summary><div class="list compact">' + sans.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="row-main"><span class="t">' + E(m.nom) + '</span></span></button>'; }).join('') + '</div></details>';
     return h;
   }
-  /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
   /* Les 12 mois en grille de boutons, avec le nombre d'anniversaires de chacun (au lieu d'une liste déroulante). */
   var MOIS_ABR = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
   function moisGrille(cle, cur) {
@@ -2654,6 +2680,18 @@ if (typeof module !== 'undefined') module.exports = Core;
       return '<button type="button" class="' + (mo === cur ? 'on' : '') + (n ? '' : ' zero') + '" aria-pressed="' + (mo === cur) + '" data-act="mois" data-for="' + cle + '" data-v="' + mo + '"><b>' + x + '</b><small>' + (n ? n + ' anniv.' : 'aucun') + '</small></button>';
     }).join('') + '</div></div>';
   }
+  /* Membre qui fête son anniversaire aujourd'hui : bouton WhatsApp ou SMS avec les vœux du Bureau. */
+  function voeuxLigne(m) {
+    var auj = C.today(), fait = C.voeuxDu(S, m.id, auj), tel = C.telWa(m.tel), btn;
+    if (!tel) btn = '<span class="pill due">Numéro à compléter</span>';
+    else {
+      var sms = !!m.sansWa, msg = C.messageVoeux(S, m.id, sms);
+      var url = sms ? 'sms:+' + tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
+      btn = '<a class="btn sm' + (fait ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="voeux" data-m="' + m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+    }
+    return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + m.id + '"><span class="t">' + E(m.nom) + '</span><span class="s">' + (fait ? 'Vœux envoyés' : 'Vœux pas encore envoyés') + '</span></button>' + btn + '</div>';
+  }
+  /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
   function gateauBloc(mm) {
     var gm = C.gateauMois(S, mm); if (!gm) return '';
     var nomM = C.MOIS[+mm - 1];
@@ -3088,6 +3126,13 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'go-rapport') { ui.etat.seance = id; ui.tab = 'etats'; render(); window.scrollTo(0, 0); return; }
     if (a === 'open-m') { if (b.closest('#sh')) openOver('m', id); else openSheet('m', id); return; }
+    if (a === 'voeux') {
+      var vm = C.membre(S, b.dataset.m); if (!vm) return;
+      var vj = C.today(); S.voeux = (S.voeux || []).filter(function (x) { return !(x.membreId === vm.id && x.date === vj); });
+      S.voeux.push({ membreId: vm.id, date: vj, canal: b.dataset.c });
+      save(); setTimeout(function () { render(); toast('Vœux notés : ' + vm.nom); }, 600); return;
+    }
+    if (a === 'ics-anniv') { var aprev = ui.sheet; saveFile('Anniversaires des membres.ics', C.icsAnniversaires(S, urlAppli())); if (aprev) ui.sheet.retour = aprev; return; }
     if (a === 'relance') {
       var rm = C.membre(S, b.dataset.m); if (!rm) return;
       var auj = C.today(); S.relances = (S.relances || []).filter(function (x) { return !(x.rubriqueId === id && x.membreId === rm.id && x.date === auj); });
@@ -3583,7 +3628,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'Doc') {
       var om = v('#c-om').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, ''); if (om && !/^6\d{8}$/.test(om)) { toast('Numéro Orange Money incomplet : 9 chiffres commençant par 6.'); return; }
-      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; var sg = v('#c-sig').trim(); if (sg && sg !== C.signatureCourte(c.tresorier)) c.signature = sg; else delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
+      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
       commit('Textes enregistrés'); return;
     }
   });

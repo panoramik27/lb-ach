@@ -397,7 +397,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 17, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 19, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -619,12 +619,19 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 19 : nom du trésorier sous la forme courte « Prénom NOM » (« NOM POSTNOM Prénom » devient « Prénom NOM »)
+    if ((st.depV || 0) < 19) {
+      var w = String(st.config.tresorier || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
+      if (maj.length >= 2 && pre.length) st.config.tresorier = pre.join(' ') + ' ' + maj[0];
+    }
+    // 18 : le gâteau devient un fonds affecté (reliquat réservé), avec une part par membre et par mensuelle
+    if ((st.depV || 0) < 18) st.rubriques.forEach(function (r) { if (!r.anniv) return; r.type = 'affecte'; delete r.divers; if (r.part === undefined) r.part = r.taux || 1000; r.taux = 0; r.sansDate = true; });
     // 17 : un seul nom du trésorier ; la signature courte des messages, si elle a été saisie, devient ce nom
     if ((st.depV || 0) < 17) { if (st.config.signature && st.config.signature.trim()) st.config.tresorier = st.config.signature.trim(); delete st.config.signature; }
     // 16 : rubrique « Anniversaires » (gâteau de la mensuelle), 1 000 par membre, les fêtés ne cotisent pas, comptée dans Divers
     if ((st.depV || 0) < 16 && !st.rubriques.some(function (r) { return r.anniv; }) && st.membres.length)
-      st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
-        libDepense: 'Gâteau d\'anniversaire', liste: 'etat', collecte: 'nominative', periode: 'exercice', divers: true, sansDate: true, anniv: true, taux: 1000, fetesCotisent: false });
+      st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'affecte', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
+        libDepense: 'Gâteau d\'anniversaire', liste: 'etat', collecte: 'nominative', periode: 'exercice', sansDate: true, anniv: true, part: 1000, fetesCotisent: false });
     // 15 : Inscription et Assessment sont des contributions continues, sans date d'événement
     if ((st.depV || 0) < 15) st.rubriques.forEach(function (r) { if (SANS_DATE.indexOf(norm(r.nom)) >= 0) r.sansDate = true; });
     if ((st.depV || 0) < 14) {
@@ -1030,7 +1037,7 @@ var Core = (function () {
   function icsRelances(st, rid, url) { return icsFichier('Relances', agendaRelances(st, rid, url)); }
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
-    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
+    return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && !r.anniv && r.collecte !== 'globale'; }).map(function (r) {
       var e = etapeRelance(r, date); if (!e) return null;
       var n = aRelancer(st, r.id).filter(function (x) { return x.aFaire; }).length;
       return n ? { r: r, etape: e, n: n } : null;
@@ -1409,29 +1416,55 @@ var Core = (function () {
       return { brut: l, nom: nom, anniv: ok ? pad(mo) + '-' + pad(j) : '', membreId: mm ? mm.id : '', sugg: sg.slice(0, 4) };
     }).filter(Boolean);
   }
-  /* ---------- Gâteau des anniversaires : cotisation du mois, par membre ---------- */
+  /* ---------- Gâteau des anniversaires : une cotisation par mensuelle ----------
+     Chaque mensuelle fête les anniversaires de son mois et ceux des mois précédents restés sans mensuelle.
+     Une part par membre et par mensuelle (les fêtés exemptés sauf réglage), non reportée si elle n'est pas payée.
+     La rubrique est un fonds affecté : le reliquat reste réservé aux anniversaires suivants. */
   function rubAnniv(st) { return st.rubriques.filter(function (r) { return r.anniv && r.ouverte !== false; })[0] || null; }
-  /* Mois « MM » rapporté à l'exercice en cours (novembre à octobre) : « AAAA-MM ». */
-  function moisAnnee(st, mm) { var e = exCourant(st); return (mm >= e.debut.slice(5, 7) ? e.debut.slice(0, 4) : e.fin.slice(0, 4)) + '-' + mm; }
-  function gateauMois(st, mm) {
-    var r = rubAnniv(st); if (!r) return null;
-    var ym = moisAnnee(st, mm), fetes = annivDuMois(st, mm), ids = fetes.map(function (m) { return m.id; }), taux = r.taux || 0, tot = {}, rel = {}, enc = 0;
-    st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && valid(st, o) && o.date.slice(0, 7) === ym) { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } });
-    (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && x.date.slice(0, 7) === ym) { var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p; } });
-    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
-      var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, taux - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: taux ? v >= taux : v > 0 };
-    }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
-    return { r: r, ym: ym, mm: mm, fetes: fetes, lignes: lignes, taux: taux, attendu: taux * lignes.length, encaisse: enc, nPaye: lignes.filter(function (x) { return x.paye; }).length };
+  function moisSuivant(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) + 1; if (m > 12) { m = 1; y++; } return y + '-' + pad(m); }
+  /* Mois (AAAA-MM) après « apres » jusqu'à « jusqua » compris ; sans « apres », le seul mois « jusqua ». Douze au plus. */
+  function moisEntre(apres, jusqua) { var out = [], ym = apres ? moisSuivant(apres) : jusqua; while (ym <= jusqua && out.length < 12) { out.push(ym); ym = moisSuivant(ym); } return out; }
+  function periodesGateau(st, auj) {
+    auj = auj || today();
+    var se = seancesSorted(st), res = [];
+    se.forEach(function (x, i) { var p = i ? se[i - 1] : null; res.push({ id: x.id, seance: x, debut: p ? p.date : '', fin: x.date, mois: moisEntre(p ? p.date.slice(0, 7) : '', x.date.slice(0, 7)) }); });
+    var last = se[se.length - 1];
+    if (!last || last.date < auj) { var mo = moisEntre(last ? last.date.slice(0, 7) : '', auj.slice(0, 7)); if (mo.length) res.push({ id: 'prochaine', seance: null, debut: last ? last.date : '', fin: '', mois: mo }); }
+    return res;
   }
+  /* Période du gâteau en cours : la prochaine mensuelle (créée à l'avance ou pas encore), sinon la dernière tenue. */
+  function periodeCourante(st, auj) {
+    auj = auj || today(); var ps = periodesGateau(st, auj);
+    return ps.filter(function (p) { return !p.fin || p.fin >= auj; })[0] || ps[ps.length - 1] || null;
+  }
+  function libPeriode(p) { return p.seance ? 'mensuelle du ' + frDate(p.fin) : 'prochaine mensuelle'; }
+  function moisPeriode(p) { return listeNoms(p.mois.map(function (ym) { return MOIS[+ym.slice(5) - 1]; })); }
+  function gateauPeriode(st, p, auj) {
+    var r = rubAnniv(st); if (!r || !p) return null;
+    auj = auj || today();
+    var mm = p.mois.map(function (ym) { return ym.slice(5); }), part = r.part || 0, tot = {}, rel = {}, enc = 0, dep = 0;
+    var dans = function (d) { return d > p.debut && (!p.fin || d <= p.fin); };
+    var fetes = st.membres.filter(function (m) { return m.anniv && mm.indexOf(m.anniv.slice(0, 2)) >= 0; })
+      .sort(function (a, b) { return (mm.indexOf(a.anniv.slice(0, 2)) - mm.indexOf(b.anniv.slice(0, 2))) || (a.anniv < b.anniv ? -1 : a.anniv > b.anniv ? 1 : byName(a, b)); });
+    var ids = fetes.map(function (m) { return m.id; });
+    st.operations.forEach(function (o) { if (o.rubriqueId !== r.id || !valid(st, o) || !dans(o.date)) return; if (o.sens === 'R') { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } else if (o.sens === 'D') dep += o.montant; });
+    (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && dans(x.date)) { var q = rel[x.membreId] || { n: 0, date: '' }; q.n++; if (x.date >= q.date) { q.date = x.date; q.canal = x.canal; } rel[x.membreId] = q; } });
+    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
+      var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, part - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: part ? v >= part : v > 0 };
+    }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
+    return { r: r, p: p, fetes: fetes, lignes: lignes, part: part, attendu: part * lignes.length, encaisse: enc, depense: dep, nPaye: lignes.filter(function (x) { return x.paye; }).length,
+      tenue: !!(p.fin && p.fin < auj), reserve: soldeRubrique(st, r, auj) };
+  }
+  function gateauCourant(st, auj) { return gateauPeriode(st, periodeCourante(st, auj), auj); }
   function listeNoms(noms) { return noms.length < 2 ? noms.join('') : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
-  function messageGateau(st, mm, mid, sms) {
-    var gm = gateauMois(st, mm), m = membre(st, mid), x = gm.lignes.filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
-    var g = function (t) { return sms ? t : '*' + t + '*'; }, nomM = MOIS[+mm - 1], de = /^[aeiouy]/i.test(nomM) ? 'd\'' : 'de ';
+  function messageGateau(st, mid, sms) {
+    var gm = gateauCourant(st), m = membre(st, mid), x = gm.lignes.filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
+    var g = function (t) { return sms ? t : '*' + t + '*'; };
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',',
-      'Lors de la mensuelle ' + de + nomM + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
-      x.verse && gm.taux ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.taux)) + ' de participation au gâteau. Il reste ' + xaf(gm.taux - x.verse) + '.'
-        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.taux ? ' (' + g(xaf(gm.taux)) + ')' : '') + '.',
+      'Lors de la ' + libPeriode(gm.p) + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
+      x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau. Il reste ' + xaf(gm.part - x.verse) + '.'
+        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
       ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
@@ -1456,14 +1489,17 @@ var Core = (function () {
         titre: 'Anniversaire : ' + m.nom, texte: 'Envoyer les vœux du Bureau : ouvrir LB ACH, écran Caisse, carte « Anniversaire du jour ». ' + url };
     }));
   }
-  function texteAnniversaires(st, mois) {
-    var l = annivDuMois(st, mois), out = [], ra = rubAnniv(st);
-    out.push('*ANNIVERSAIRES DU MOIS ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'D\'' : 'DE ') + caps(MOIS[+mois - 1]) + '*'); out.push(st.config.chapelle); out.push('');
-    if (!l.length) out.push('Aucun anniversaire ce mois-ci.');
+  function texteAnniversaires(st) {
+    var p = periodeCourante(st), out = [], ra = rubAnniv(st);
+    if (!p) return '';
+    var l = st.membres.filter(function (m) { return m.anniv && p.mois.some(function (ym) { return ym.slice(5) === m.anniv.slice(0, 2); }); })
+      .sort(function (a, b) { var mm = p.mois.map(function (ym) { return ym.slice(5); }); return (mm.indexOf(a.anniv.slice(0, 2)) - mm.indexOf(b.anniv.slice(0, 2))) || (a.anniv < b.anniv ? -1 : 1); });
+    out.push('*ANNIVERSAIRES ' + (p.mois.length === 1 && /^[aeiouy]/i.test(MOIS[+p.mois[0].slice(5) - 1]) ? 'D\'' : 'DE ') + caps(moisPeriode(p)) + '*'); out.push(st.config.chapelle); out.push('');
+    if (!l.length) out.push('Aucun anniversaire à fêter.');
     else {
-      out.push('Lors de la mensuelle ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'd\'' : 'de ') + MOIS[+mois - 1] + ', nous fêterons ' + (l.length > 1 ? 'les anniversaires de :' : 'l\'anniversaire de :'));
+      out.push('Lors de la ' + libPeriode(p) + ', nous fêterons ' + (l.length > 1 ? 'les anniversaires de :' : 'l\'anniversaire de :'));
       l.forEach(function (m) { out.push('• ' + annivTexte(m.anniv) + ' : ' + m.nom); });
-      if (ra && ra.taux) out.push('', 'Participation au gâteau : *' + xaf(ra.taux) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
+      if (ra && ra.part) out.push('', 'Participation au gâteau : *' + xaf(ra.part) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
       out.push(''); out.push('Joyeux anniversaire à chacun !');
     }
     out.push(''); out.push('Le Trésorier'); out.push(signature(st));
@@ -1716,7 +1752,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1738,7 +1774,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261201-d7dd427', VERSION_DATE = '01/12/2026';
+  var VERSION = '20261201-50cf79b', VERSION_DATE = '01/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2005,7 +2041,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     var anm = C.annivDuMois(S, t.slice(5, 7));
     if (anm.length) h += '<div class="card"><div class="sec-h" style="margin:0"><h3>Anniversaires ' + (/^[aeiouy]/i.test(C.MOIS[+t.slice(5, 7) - 1]) ? 'd\'' : 'de ') + C.MOIS[+t.slice(5, 7) - 1] + '</h3><button type="button" class="btn sm" data-act="open-an" data-id="' + t.slice(5, 7) + '">Voir</button></div><p class="muted">' +
       anm.map(function (m) { return C.annivTexte(m.anniv).slice(0, 2) + ' ' + E(m.nom); }).join(' · ') + '</p>' +
-      (function () { var gm = C.gateauMois(S, t.slice(5, 7)); return gm && gm.fetes.length ? '<p class="muted">Gâteau : parts payées ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p>' : ''; })() + '</div>';
+      (function () { var gm = C.gateauCourant(S); return gm && gm.fetes.length && !gm.tenue ? '<p class="muted">Gâteau de la ' + E(C.libPeriode(gm.p)) + ' : parts payées ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' · réserve ' + X(gm.reserve) + '.</p>' : ''; })() + '</div>';
     var raf = C.relancesAFaire(S, t);
     if (raf.length) h += '<div class="card"><h3>Relances à faire</h3><div class="list compact">' + raf.map(function (x) {
       return '<button class="row" data-act="open-rel" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s wrap">' + (x.etape.n === 1 ? '1re' : x.etape.n + 'e') + ' relance · ' + x.n + ' membre' + (x.n > 1 ? 's' : '') + ' à relancer · ' + (x.etape.delai ? 'clôture le ' : 'échéance du ') + C.frDate(x.etape.ref) + '</span></span><span class="pill due">À faire</span></button>';
@@ -2361,17 +2397,18 @@ if (typeof module !== 'undefined') module.exports = Core;
   function rubForm(id, r, e) {
     return '<form class="form card" data-form="Rub" data-id="' + (id || '') + '"><label>Nom<input id="r-nom" value="' + E(r.nom) + '" required autocomplete="off"></label>' +
       segCtl('r-type', r.type === 'affecte' ? 'affecte' : 'chapelle', [['chapelle', 'Rubrique de la chapelle'], ['affecte', 'Fonds affecté']], 'Nature') +
-      (r.anniv ? segCtl('r-fc', r.fetesCotisent ? 'oui' : 'non', [['non', 'Non'], ['oui', 'Oui']], 'Les membres fêtés cotisent aussi') : '') +
+      (r.anniv ? '<label>Part par membre, pour chaque mensuelle avec anniversaires<input id="r-part" inputmode="numeric" value="' + (r.part || '') + '" placeholder="Aucune"></label>' +
+        segCtl('r-fc', r.fetesCotisent ? 'oui' : 'non', [['non', 'Non'], ['oui', 'Oui']], 'Les membres fêtés cotisent aussi') :
       segCtl('r-div', r.divers ? 'oui' : 'non', [['non', 'Ligne propre'], ['oui', 'Compté dans Divers']], 'Budget') +
       '<div id="r-bud-wrap"' + (r.divers ? ' hidden' : '') + '>' +
-      '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>' +
+      '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>') +
       segCtl('r-col', r.collecte === 'globale' ? 'globale' : 'nominative', [['nominative', 'Par adhérent'], ['globale', 'Globale, sans nom']], 'Collecte') +
       segCtl('r-per', r.periode === 'duree' ? 'duree' : 'exercice', [['exercice', 'Exercice (nov. à oct.)'], ['duree', 'Campagne entière']], 'Période suivie') +
       segCtl('r-liste', r.liste === 'etat' ? 'etat' : 'pd', [['etat', 'État à date'], ['pd', 'Provisoire puis définitive']], 'Listes envoyées au groupe') +
       segCtl('r-det', r.detail ? 'oui' : 'non', [['non', 'Total seul'], ['oui', 'Détail par nom']], 'Noms dans le rapport mensuel') +
       segCtl('r-st', r.ouverte === false ? 'close' : 'ouverte', [['ouverte', 'Ouverte'], ['close', 'Clôturée']], 'Statut') +
       '<label>Intitulé de ses dépenses dans le rapport (facultatif)<input id="r-ld" value="' + E(r.libDepense || '') + '" placeholder="Ex. Assessment de la paroisse" autocomplete="off"></label>' +
-      (function () {
+      (r.anniv ? '' : (function () {
         var evs = C.evenements(r), n = Math.max(1, evs.length);
         return segCtl('r-sd', r.sansDate || r.divers ? 'non' : 'oui', [['oui', 'Avec date'], ['non', 'Sans date (continue)']], 'Événement') +
           '<div class="fld" id="r-evt-wrap"' + (r.sansDate || r.divers ? ' hidden' : '') + '><span class="fl">Date de l\'événement</span>' + [0, 1, 2, 3].map(function (i) {
@@ -2380,7 +2417,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         }).join('') + (n < 4 ? '<button type="button" class="btn sm" data-act="evt-plus">Ajouter une autre date</button>' : '') + '</div>';
       })() +
       '<div class="grid2"><label>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
-      (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant l\'échéance, 0 = le jour même)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] != null ? rl[i] : '') + '" placeholder="Aucune"></label>'; }).join('') + '</div><p class="muted">L\'échéance est le délai de contribution, ou à défaut chaque date de l\'événement.</p></div>'; })() +
+      (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant l\'échéance, 0 = le jour même)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] != null ? rl[i] : '') + '" placeholder="Aucune"></label>'; }).join('') + '</div><p class="muted">L\'échéance est le délai de contribution, ou à défaut chaque date de l\'événement.</p></div>'; })()) +
       '<label>Montant habituel (facultatif, proposé à la saisie)<input id="r-md" inputmode="numeric" value="' + (r.montantDefaut || '') + '" placeholder="Aucun"></label>' +
       '<label>Solde reporté à l\'ouverture (fonds affecté seulement)<input id="r-si" inputmode="numeric" value="' + (r.soldeInitial || '') + '" placeholder="0"></label>' +
       '<p class="muted">Un fonds affecté (Opération construction, aide à un membre…) appartient à sa cause : son solde est déduit du solde réel de la chapelle.</p>' +
@@ -2441,8 +2478,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
       h += contributeurs(r);
       h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
-      if (r.collecte !== 'globale' && r.ouverte !== false && !r.divers) h += relanceBloc(r);
-      if (r.anniv && r.ouverte !== false) h += gateauBloc(ui.gMois || C.today().slice(5, 7));
+      if (r.collecte !== 'globale' && r.ouverte !== false && !r.divers && !r.anniv) h += relanceBloc(r);
+      if (r.anniv && r.ouverte !== false) h += gateauBloc();
     }
     var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length + (S.ventes || []).filter(function (x) { return x.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
     if (r.ouverte !== false) {
@@ -2659,13 +2696,20 @@ if (typeof module !== 'undefined') module.exports = Core;
   /* ---------- Anniversaires ---------- */
   function shAnniv(mois) {
     var l = C.annivDuMois(S, mois), nomM = C.MOIS[+mois - 1], sans = S.membres.filter(function (m) { return !m.anniv; }).sort(C.byName);
-    var h = '<div class="panel-h"><h2>Anniversaires</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
-      moisGrille('an', mois);
+    var h = '<div class="panel-h"><h2>Anniversaires</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>';
+    var gm = C.gateauCourant(S);
+    if (gm) {
+      h += '<div class="card"><h3>' + E(C.libPeriode(gm.p).charAt(0).toUpperCase() + C.libPeriode(gm.p).slice(1)) + '</h3><p class="muted">Anniversaires ' + (gm.p.mois.length === 1 && /^[aeiouy]/i.test(C.moisPeriode(gm.p)) ? 'd\'' : 'de ') + E(C.moisPeriode(gm.p)) + (gm.p.mois.length > 1 ? ' (mois restés sans mensuelle compris)' : '') + '.</p>';
+      if (gm.fetes.length) h += '<div class="list compact">' + gm.fetes.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + C.annivTexte(m.anniv) + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span></span></button>'; }).join('') + '</div>' +
+        '<button class="btn sm wide" data-act="wa" data-kind="anniv">Copier l\'annonce pour WhatsApp</button>' +
+        '<p class="muted">Gâteau : parts payées ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + ' · réserve ' + X(gm.reserve) + '.</p>' +
+        '<button type="button" class="btn sm wide" data-act="open-gateau">Suivre les parts et relancer</button>';
+      else h += '<p class="empty">Aucun anniversaire à fêter pour l\'instant. Réserve anniversaires : ' + X(gm.reserve) + '.</p>';
+      h += '</div>';
+    }
+    h += '<h3>Calendrier</h3>' + moisGrille('an', mois);
     h += '<div class="sec-h"><h3>' + nomM.charAt(0).toUpperCase() + nomM.slice(1) + '</h3><span class="amt">' + l.length + '</span></div>';
-    h += l.length ? '<div class="list">' + l.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + C.annivTexte(m.anniv).slice(0, 2) + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + C.annivTexte(m.anniv) + '</span></span></button>'; }).join('') + '</div>' +
-      '<button class="btn sm wide" data-act="wa" data-kind="anniv" data-id="' + mois + '">Copier l\'annonce pour WhatsApp</button>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
-    var gm = C.gateauMois(S, mois);
-    if (gm && gm.fetes.length) h += '<div class="card"><h3>Gâteau</h3><p class="muted">Parts payées : ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p><button type="button" class="btn sm wide" data-act="open-gateau" data-id="' + mois + '">Suivre les cotisations et relancer</button></div>';
+    h += l.length ? '<div class="list">' + l.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + C.annivTexte(m.anniv).slice(0, 2) + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + C.annivTexte(m.anniv) + '</span></span></button>'; }).join('') + '</div>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
     var nAn = S.membres.filter(function (m) { return m.anniv; }).length;
     if (nAn) h += '<div class="card"><h3>Rappel dans l\'agenda</h3><p class="muted">Un rappel chaque année à 8 h, le jour de l\'anniversaire de chacun des ' + nAn + ' membres datés, pour envoyer les vœux du Bureau depuis l\'écran Caisse.</p><button type="button" class="btn sm wide" data-act="ics-anniv">Ajouter les anniversaires à l\'agenda</button></div>';
     h += collerAnniv();
@@ -2692,25 +2736,42 @@ if (typeof module !== 'undefined') module.exports = Core;
     return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + m.id + '"><span class="t">' + E(m.nom) + '</span><span class="s">' + (fait ? 'Vœux envoyés' : 'Vœux pas encore envoyés') + '</span></button>' + btn + '</div>';
   }
   /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
-  function gateauBloc(mm) {
-    var gm = C.gateauMois(S, mm); if (!gm) return '';
-    var nomM = C.MOIS[+mm - 1];
-    var h = '<h3 id="gateau">Gâteau de la mensuelle</h3>' + moisGrille('g', mm);
-    if (!gm.fetes.length) return h + '<p class="empty">Aucun anniversaire en ' + nomM + ' : pas de cotisation ce mois-là.</p>';
-    h += '<p class="muted">Fêtés : ' + gm.fetes.map(function (f) { return E(f.nom) + ' (' + C.annivTexte(f.anniv).slice(0, 2) + ')'; }).join(', ') + '.<br>' + (gm.taux ? X(gm.taux) + ' par membre' : 'Montant par membre non fixé') + (gm.r.fetesCotisent ? '' : ', les membres fêtés ne cotisent pas') + '.</p>' +
-      '<div class="card"><div class="kv"><span>Parts payées</span><span class="amt">' + gm.nPaye + ' sur ' + gm.lignes.length + '</span></div><div class="kv"><span>Attendu</span><span class="amt">' + X(gm.attendu) + '</span></div><div class="kv strong"><span>Encaissé</span><span class="amt">' + X(gm.encaisse) + '</span></div></div>';
-    return h + '<div class="list">' + gm.lignes.map(function (x) {
-      var s2 = x.paye ? 'A cotisé ' + C.num(x.verse) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore cotisé', btn;
-      if (x.relance) s2 += ' · relancé le ' + C.frDate(x.relance.date).slice(0, 5);
-      if (x.paye) btn = '<span class="pill ok">Payé</span>';
-      else if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
-      else {
-        var sms = !!x.m.sansWa, msg = C.messageGateau(S, mm, x.m.id, sms);
-        var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
-        btn = '<a class="btn sm' + (x.relance ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + gm.r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
-      }
-      return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s2) + '</span></button>' + btn + '</div>';
-    }).join('') + '</div>';
+  /* Résumé d'une période : fêtés, parts payées, encaissé et dépensé. */
+  function gateauResume(gm) {
+    return '<div class="card"><div class="kv"><span>Parts payées</span><span class="amt">' + gm.nPaye + ' sur ' + gm.lignes.length + '</span></div>' +
+      '<div class="kv"><span>Attendu</span><span class="amt">' + X(gm.attendu) + '</span></div><div class="kv"><span>Encaissé</span><span class="amt">' + X(gm.encaisse) + '</span></div>' +
+      (gm.depense ? '<div class="kv"><span>Dépensé</span><span class="amt">' + X(gm.depense) + '</span></div>' : '') +
+      '<div class="kv strong"><span>Réserve anniversaires</span><span class="amt">' + X(gm.reserve) + '</span></div></div>';
+  }
+  function fetesTexte(gm) { return gm.fetes.map(function (f) { return E(f.nom) + ' (' + C.annivTexte(f.anniv) + ')'; }).join(', '); }
+  /* Gâteau de la mensuelle en cours : qui est fêté, qui a payé sa part, message privé à ceux qui ne l'ont pas encore payée. */
+  function gateauBloc() {
+    var gm = C.gateauCourant(S); if (!gm) return '';
+    var h = '<h3 id="gateau">Gâteau de la ' + E(C.libPeriode(gm.p)) + '</h3>';
+    h += '<p class="muted">Anniversaires ' + (gm.p.mois.length === 1 && /^[aeiouy]/i.test(C.moisPeriode(gm.p)) ? 'd\'' : 'de ') + E(C.moisPeriode(gm.p)) + (gm.p.mois.length > 1 ? ', mois restés sans mensuelle compris' : '') + '. ' +
+      (gm.part ? 'Une part de ' + X(gm.part) + ' par membre pour cette mensuelle' : 'Part par membre non fixée') + (gm.r.fetesCotisent ? '' : ', les membres fêtés ne cotisent pas') + '. Une part non payée le jour de la mensuelle n\'est pas reportée.</p>';
+    if (!gm.fetes.length) h += '<p class="empty">Aucun anniversaire à fêter pour cette mensuelle : pas de cotisation.</p><div class="card"><div class="kv strong"><span>Réserve anniversaires</span><span class="amt">' + X(gm.reserve) + '</span></div></div>';
+    else {
+      h += '<p class="muted">Fêtés : ' + fetesTexte(gm) + '.</p>' + gateauResume(gm);
+      if (!gm.tenue) h += '<div class="list">' + gm.lignes.map(function (x) {
+        var s2 = x.paye ? 'Part payée ' + C.num(x.verse) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Part pas encore payée', btn;
+        if (x.relance) s2 += ' · relancé le ' + C.frDate(x.relance.date).slice(0, 5);
+        if (x.paye) btn = '<span class="pill ok">Payé</span>';
+        else if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
+        else {
+          var sms = !!x.m.sansWa, msg = C.messageGateau(S, x.m.id, sms);
+          var url = sms ? 'sms:+' + x.tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + x.tel + '?text=' + encodeURIComponent(msg);
+          btn = '<a class="btn sm' + (x.relance ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="relance" data-id="' + gm.r.id + '" data-m="' + x.m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+        }
+        return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + x.m.id + '"><span class="t">' + E(x.m.nom) + '</span><span class="s">' + E(s2) + '</span></button>' + btn + '</div>';
+      }).join('') + '</div>';
+    }
+    var passees = C.periodesGateau(S).filter(function (p) { return p.fin && p.fin < C.today() && p.id !== gm.p.id; }).reverse().map(function (p) { return C.gateauPeriode(S, p); }).filter(function (g) { return g && (g.fetes.length || g.encaisse || g.depense); });
+    if (passees.length) h += '<details class="more"><summary>Mensuelles précédentes (' + passees.length + ')</summary><div class="list compact">' + passees.map(function (g) {
+      return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">Mensuelle du ' + C.frDate(g.p.fin) + '</span><span class="s wrap">' + (g.fetes.length ? 'Fêtés : ' + fetesTexte(g) + ' · ' : 'Aucun anniversaire · ') +
+        'parts payées ' + g.nPaye + ' sur ' + g.lignes.length + ' · encaissé ' + C.num(g.encaisse) + (g.depense ? ' · dépensé ' + C.num(g.depense) : '') + '</span></span></div>';
+    }).join('') + '</div></details>';
+    return h;
   }
   function collerAnniv() {
     var an = ui.an;
@@ -2830,7 +2891,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       var b = (r.budgets || {})[e.id] || 0, g = r.type === 'affecte' ? 'a' : 'c'; if (g === 'c') tot += b;
       return '<div class="fe-row bud-row"><span class="fe-n"><span class="t">' + E(r.nom) + '</span></span><input class="fe-mt bud-mt" data-rid="' + r.id + '" data-g="' + g + '" inputmode="numeric" value="' + (b || '') + '" placeholder="0" aria-label="Budget ' + E(r.nom) + '"></div>';
     };
-    var ch = rs.filter(function (r) { return r.type !== 'affecte'; }).map(row).join(''), af = rs.filter(function (r) { return r.type === 'affecte'; }).map(row).join('');
+    var ch = rs.filter(function (r) { return r.type !== 'affecte'; }).map(row).join(''), af = rs.filter(function (r) { return r.type === 'affecte' && !r.anniv; }).map(row).join('');
     return '<div class="panel-h"><h2>Budget ' + E(e.libelle) + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
       '<form class="form" data-form="Bud"><p class="muted">Un montant par rubrique, valable en recettes et en dépenses. Laissez vide une rubrique sans budget.</p>' +
       '<h3>Budget de la chapelle</h3><div class="list fe-list">' + ch + divRow + '</div>' +
@@ -3173,7 +3234,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S, id) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -3472,9 +3533,10 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
       r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers;
-      if (r.anniv) r.fetesCotisent = v('#r-fc') === 'oui'; r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.evenements = [0, 1, 2, 3].map(function (i) { return { date: v('#r-evt' + i) || '', lib: String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      var partAvant = r.part; if (r.anniv) { r.fetesCotisent = v('#r-fc') === 'oui'; r.part = amountIn(v('#r-part')); } r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.evenements = [0, 1, 2, 3].map(function (i) { return { date: v('#r-evt' + i) || '', lib: String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       if (!r.evenements.length) delete r.evenements; delete r.evenement;
-      if (v('#r-sd') === 'non') r.sansDate = true; else delete r.sansDate;
+      if (v('#r-sd') === 'non' || r.anniv) r.sansDate = true; else delete r.sansDate;
+      if (r.anniv && (!r.montantDefaut || r.montantDefaut === partAvant)) r.montantDefaut = r.part;
       if (r.evenements && r.delai && r.delai > r.evenements[0].date) setTimeout(function () { toast('Attention : le délai de contribution tombe après la date de l\'événement.'); }, 50);
       r.relances = [0, 1, 2].map(function (i) { var tx = String(v('#r-rel' + i) || '').trim(); return tx === '' ? -1 : parseInt(tx, 10); }).filter(function (n) { return n >= 0; }); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';
       r.budgets = r.budgets || {}; var bu = r.divers ? 0 : amountIn(v('#r-bud')); if (bu) r.budgets[ex().id] = bu; else delete r.budgets[ex().id];

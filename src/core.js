@@ -85,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 16, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 17, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -307,6 +307,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 17 : un seul nom du trésorier ; la signature courte des messages, si elle a été saisie, devient ce nom
+    if ((st.depV || 0) < 17) { if (st.config.signature && st.config.signature.trim()) st.config.tresorier = st.config.signature.trim(); delete st.config.signature; }
     // 16 : rubrique « Anniversaires » (gâteau de la mensuelle), 1 000 par membre, les fêtés ne cotisent pas, comptée dans Divers
     if ((st.depV || 0) < 16 && !st.rubriques.some(function (r) { return r.anniv; }) && st.membres.length)
       st.rubriques.push({ id: uid(), nom: 'Anniversaires', type: 'chapelle', budgets: {}, detail: false, soldeInitial: 0, ouverte: true, ordre: st.rubriques.length, montantDefaut: 1000,
@@ -545,10 +547,6 @@ var Core = (function () {
     blocks = blocks.concat(sigEtat(st));
     return { title: LNOM[d.nature] + r.nom, file: LFIC[d.nature] + r.nom + ' ' + d.date, blocks: blocks, chiffres: { R: d.totR, D: d.totD, solde: d.solde, n: d.lignes.length } };
   }
-  function signatureCourte(nom) {
-    var w = String(nom || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
-    return maj.length && pre.length ? pre.join(' ') + ' ' + maj[0] : w.join(' ');
-  }
   /* Numéro Orange Money du trésorier pour les versements, écrit « 6XX XX XX XX » ; vide s'il n'est pas renseigné. */
   function numeroOM(st) {
     var d = String(st.config.numeroOM || '').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, '');
@@ -560,7 +558,8 @@ var Core = (function () {
     return 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.\n' +
       (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
   }
-  function signature(st) { return (st.config.signature || '').trim() || signatureCourte(st.config.tresorier); }
+  /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
+  function signature(st) { return (st.config.tresorier || '').trim(); }
   function texteListe(st, rubId, opts) {
     var d = dataRubrique(st, rubId, opts), out = [];
     out.push('*' + LTIT[d.nature] + '*');
@@ -701,19 +700,22 @@ var Core = (function () {
         texte: (x.delai ? 'Clôture des contributions le ' + frDate(r.delai) : 'Échéance' + (x.lib ? ' « ' + x.lib + ' »' : '') + ' le ' + frDate(x.ref)) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
     });
   }
-  function icsRelances(st, rid, url) {
+  /* Fichier agenda : un événement de 8 h par entrée, avec une alerte à l'heure ; rrule pour un rappel annuel. */
+  function icsFichier(prodid, evs) {
     var esc = function (t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
     var now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-    var l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LB ACH//Relances//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-    agendaRelances(st, rid, url).forEach(function (e) {
-      l.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + now, 'DTSTART:' + e.debut, 'DTEND:' + e.fin, 'SUMMARY:' + esc(e.titre), 'DESCRIPTION:' + esc(e.texte),
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.titre), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+    var l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LB ACH//' + prodid + '//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    evs.forEach(function (e) {
+      l.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + now, 'DTSTART:' + e.debut, 'DTEND:' + e.fin);
+      if (e.rrule) l.push('RRULE:' + e.rrule);
+      l.push('SUMMARY:' + esc(e.titre), 'DESCRIPTION:' + esc(e.texte), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.titre), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
     });
     l.push('END:VCALENDAR');
     // Lignes longues repliées (une espace en tête de la suite), comme le veut le format des agendas
     var plie = function (x) { var o = []; while (x.length > 30) { o.push(x.slice(0, 30)); x = ' ' + x.slice(30); } o.push(x); return o.join('\r\n'); };
     return l.map(plie).join('\r\n') + '\r\n';
   }
+  function icsRelances(st, rid, url) { return icsFichier('Relances', agendaRelances(st, rid, url)); }
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
     return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && r.collecte !== 'globale'; }).map(function (r) {
@@ -1121,6 +1123,27 @@ var Core = (function () {
       ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
+  /* ---------- Vœux du Bureau le jour de l'anniversaire ---------- */
+  function annivJour(st, date) { var mj = (date || today()).slice(5); return st.membres.filter(function (m) { return m.anniv === mj; }).sort(byName); }
+  function voeuxDu(st, mid, date) { return (st.voeux || []).filter(function (v) { return v.membreId === mid && v.date === date; })[0] || null; }
+  function messageVoeux(st, mid, sms) {
+    var m = membre(st, mid), g = function (t) { return sms ? t : '*' + t + '*'; };
+    var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
+    var t = [g('Joyeux anniversaire, ' + (pres ? 'Président' : 'membre ' + m.nom) + ' !'),
+      'En ce jour, le Bureau de l\'ACH de la ' + st.config.chapelle + ' vous adresse ses vœux les plus fraternels.',
+      'Que le Seigneur vous bénisse, vous garde et vous accorde une nouvelle année de santé, de paix et de joie.',
+      'Pour le Bureau,', 'Le Trésorier, ' + signature(st)].join('\n');
+    return sms ? gsm7(t) : t;
+  }
+  /* Agenda : un rappel chaque année à 8 h le jour de l'anniversaire de chaque membre qui a une date. */
+  function icsAnniversaires(st, url) {
+    var an = today().slice(0, 4);
+    return icsFichier('Anniversaires', st.membres.filter(function (m) { return m.anniv; }).sort(byName).map(function (m) {
+      var d = an + m.anniv.replace('-', '');
+      return { uid: 'anniv-' + m.id + '@lb-ach', debut: d + 'T070000Z', fin: d + 'T071500Z', rrule: 'FREQ=YEARLY',
+        titre: 'Anniversaire : ' + m.nom, texte: 'Envoyer les vœux du Bureau : ouvrir LB ACH, écran Caisse, carte « Anniversaire du jour ». ' + url };
+    }));
+  }
   function texteAnniversaires(st, mois) {
     var l = annivDuMois(st, mois), out = [], ra = rubAnniv(st);
     out.push('*ANNIVERSAIRES DU MOIS ' + (/^[aeiouy]/i.test(MOIS[+mois - 1]) ? 'D\'' : 'DE ') + caps(MOIS[+mois - 1]) + '*'); out.push(st.config.chapelle); out.push('');
@@ -1381,7 +1404,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, signature: signature, signatureCourte: signatureCourte, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, gateauMois: gateauMois, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

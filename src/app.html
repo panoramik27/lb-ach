@@ -558,6 +558,8 @@ nav button.on { color: var(--accent); }
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
     }
+    var anj = C.annivJour(S, t);
+    if (anj.length) h += '<div class="card"><h3>' + (anj.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour') + '</h3><p class="muted">Vœux au nom du Bureau, à envoyer aujourd\'hui.</p><div class="list">' + anj.map(voeuxLigne).join('') + '</div></div>';
     var anm = C.annivDuMois(S, t.slice(5, 7));
     if (anm.length) h += '<div class="card"><div class="sec-h" style="margin:0"><h3>Anniversaires ' + (/^[aeiouy]/i.test(C.MOIS[+t.slice(5, 7) - 1]) ? 'd\'' : 'de ') + C.MOIS[+t.slice(5, 7) - 1] + '</h3><button type="button" class="btn sm" data-act="open-an" data-id="' + t.slice(5, 7) + '">Voir</button></div><p class="muted">' +
       anm.map(function (m) { return C.annivTexte(m.anniv).slice(0, 2) + ' ' + E(m.nom); }).join(' · ') + '</p>' +
@@ -1053,7 +1055,7 @@ nav button.on { color: var(--accent); }
         (e.debut > bu.debut ? '<button type="button" class="btn sm" data-act="new-bureau">Saisir le bureau de l\'exercice ' + E(e.libelle.replace(' (exemple)', '')) + '</button>' : '') + '</div>';
     }
     h += '<form class="card form" data-form="Doc"><h3>Textes des documents</h3><label>Trésorier signataire<input id="c-tr" value="' + E(c.tresorier) + '"></label>' +
-      '<label>Signature des messages WhatsApp et SMS<input id="c-sig" value="' + E(C.signature(S)) + '" autocomplete="off"></label><p class="muted">Les rapports et documents gardent le nom complet ci-dessus. Les messages (relances, listes, annonces) sont signés « Le Trésorier, » suivi de ce nom.</p>' +
+      '<p class="muted">Ce nom est repris tel quel dans les rapports, les états et à la fin des messages WhatsApp et SMS.</p>' +
       '<label>Numéro Orange Money pour les versements<input id="c-om" inputmode="tel" value="' + E(C.numeroOM(S) || c.numeroOM || '') + '" placeholder="6XX XX XX XX" autocomplete="off"></label><p class="muted">Indiqué dans les messages de relance. Laisser vide pour ne pas le mettre.</p>' +
       '<label>En-tête (une ligne par niveau, * en début de ligne pour le gras)<textarea id="c-ent" rows="7">' + E(c.entete) + '</textarea></label>' +
       '<label>Verset<textarea id="c-ver" rows="3">' + E(c.verset) + '</textarea></label><label>Référence du verset<input id="c-ref" value="' + E(c.versetRef) + '"></label>' +
@@ -1222,11 +1224,12 @@ nav button.on { color: var(--accent); }
       '<button class="btn sm wide" data-act="wa" data-kind="anniv" data-id="' + mois + '">Copier l\'annonce pour WhatsApp</button>' : '<p class="empty">Aucun anniversaire en ' + nomM + '.</p>';
     var gm = C.gateauMois(S, mois);
     if (gm && gm.fetes.length) h += '<div class="card"><h3>Gâteau</h3><p class="muted">Parts payées : ' + gm.nPaye + ' sur ' + gm.lignes.length + ' · encaissé ' + X(gm.encaisse) + ' sur ' + X(gm.attendu) + '.</p><button type="button" class="btn sm wide" data-act="open-gateau" data-id="' + mois + '">Suivre les cotisations et relancer</button></div>';
+    var nAn = S.membres.filter(function (m) { return m.anniv; }).length;
+    if (nAn) h += '<div class="card"><h3>Rappel dans l\'agenda</h3><p class="muted">Un rappel chaque année à 8 h, le jour de l\'anniversaire de chacun des ' + nAn + ' membres datés, pour envoyer les vœux du Bureau depuis l\'écran Caisse.</p><button type="button" class="btn sm wide" data-act="ics-anniv">Ajouter les anniversaires à l\'agenda</button></div>';
     h += collerAnniv();
     if (sans.length) h += '<details class="more"><summary>Sans date d\'anniversaire (' + sans.length + ')</summary><div class="list compact">' + sans.map(function (m) { return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="row-main"><span class="t">' + E(m.nom) + '</span></span></button>'; }).join('') + '</div></details>';
     return h;
   }
-  /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
   /* Les 12 mois en grille de boutons, avec le nombre d'anniversaires de chacun (au lieu d'une liste déroulante). */
   var MOIS_ABR = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
   function moisGrille(cle, cur) {
@@ -1235,6 +1238,18 @@ nav button.on { color: var(--accent); }
       return '<button type="button" class="' + (mo === cur ? 'on' : '') + (n ? '' : ' zero') + '" aria-pressed="' + (mo === cur) + '" data-act="mois" data-for="' + cle + '" data-v="' + mo + '"><b>' + x + '</b><small>' + (n ? n + ' anniv.' : 'aucun') + '</small></button>';
     }).join('') + '</div></div>';
   }
+  /* Membre qui fête son anniversaire aujourd'hui : bouton WhatsApp ou SMS avec les vœux du Bureau. */
+  function voeuxLigne(m) {
+    var auj = C.today(), fait = C.voeuxDu(S, m.id, auj), tel = C.telWa(m.tel), btn;
+    if (!tel) btn = '<span class="pill due">Numéro à compléter</span>';
+    else {
+      var sms = !!m.sansWa, msg = C.messageVoeux(S, m.id, sms);
+      var url = sms ? 'sms:+' + tel + '?body=' + encodeURIComponent(msg) : 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
+      btn = '<a class="btn sm' + (fait ? '' : ' primary') + '" href="' + E(url) + '" target="_blank" rel="noopener" data-act="voeux" data-m="' + m.id + '" data-c="' + (sms ? 'sms' : 'wa') + '">' + (sms ? 'SMS' : 'WhatsApp') + '</a>';
+    }
+    return '<div class="row rl"><button type="button" class="row-main" data-act="open-m" data-id="' + m.id + '"><span class="t">' + E(m.nom) + '</span><span class="s">' + (fait ? 'Vœux envoyés' : 'Vœux pas encore envoyés') + '</span></button>' + btn + '</div>';
+  }
+  /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
   function gateauBloc(mm) {
     var gm = C.gateauMois(S, mm); if (!gm) return '';
     var nomM = C.MOIS[+mm - 1];
@@ -1669,6 +1684,13 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'go-rapport') { ui.etat.seance = id; ui.tab = 'etats'; render(); window.scrollTo(0, 0); return; }
     if (a === 'open-m') { if (b.closest('#sh')) openOver('m', id); else openSheet('m', id); return; }
+    if (a === 'voeux') {
+      var vm = C.membre(S, b.dataset.m); if (!vm) return;
+      var vj = C.today(); S.voeux = (S.voeux || []).filter(function (x) { return !(x.membreId === vm.id && x.date === vj); });
+      S.voeux.push({ membreId: vm.id, date: vj, canal: b.dataset.c });
+      save(); setTimeout(function () { render(); toast('Vœux notés : ' + vm.nom); }, 600); return;
+    }
+    if (a === 'ics-anniv') { var aprev = ui.sheet; saveFile('Anniversaires des membres.ics', C.icsAnniversaires(S, urlAppli())); if (aprev) ui.sheet.retour = aprev; return; }
     if (a === 'relance') {
       var rm = C.membre(S, b.dataset.m); if (!rm) return;
       var auj = C.today(); S.relances = (S.relances || []).filter(function (x) { return !(x.rubriqueId === id && x.membreId === rm.id && x.date === auj); });
@@ -2164,7 +2186,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'Doc') {
       var om = v('#c-om').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, ''); if (om && !/^6\d{8}$/.test(om)) { toast('Numéro Orange Money incomplet : 9 chiffres commençant par 6.'); return; }
-      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; var sg = v('#c-sig').trim(); if (sg && sg !== C.signatureCourte(c.tresorier)) c.signature = sg; else delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
+      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
       commit('Textes enregistrés'); return;
     }
   });

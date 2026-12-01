@@ -778,6 +778,8 @@ var Core = (function () {
     return out.join('\n');
   }
 
+  /* Une cellule d'une colonne « rouge » s'écrit en rouge quand elle porte un montant non nul. */
+  function enRouge(b, i, c) { return b.rouge === i && c !== '' && c !== '0' && c !== undefined; }
   /* ---------- Relevé d'un adhérent ---------- */
   function releveMembre(st, membreId, opts) {
     opts = opts || {};
@@ -808,7 +810,7 @@ var Core = (function () {
     blocks.push(gap(3));
     if (body.length) {
       blocks.push(avecReste
-        ? { t: 'table', caption: 'Versements', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)', 'Reste (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot), num(totReste)] }
+        ? { t: 'table', caption: 'Versements', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)', 'Reste (XAF)'], body: body, bold: gras, rouge: 3, foot: ['Total', '', num(tot), num(totReste)] }
         : { t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot)] });
     }
     if (!ops.length) blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
@@ -890,8 +892,8 @@ var Core = (function () {
       else if (b.t === 'table') {
         if (b.label) h += '<p class="d-p">' + runsHtml(b.label) + '</p>';
         h += '<div class="d-tw"><table class="d-t"><thead><tr><th colspan="' + b.head.length + '" class="d-cap">' + esc(b.caption || '') + '</th></tr><tr>' + b.head.map(function (c, i) { return '<th style="text-align:' + (b.align[i] === 'right' ? 'right' : 'left') + '">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-          b.body.map(function (row, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return '<tr>' + row.map(function (c, i) { return '<td style="text-align:' + b.align[i] + (g ? ';font-weight:700' : '') + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>' +
-          (b.foot ? '<tfoot><tr>' + b.foot.map(function (c, i) { return '<td style="text-align:' + b.align[i] + '">' + esc(c) + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table></div>';
+          b.body.map(function (row, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return '<tr>' + row.map(function (c, i) { return '<td style="text-align:' + b.align[i] + (g ? ';font-weight:700' : '') + (enRouge(b, i, c) ? ';color:#c00000' : '') + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>' +
+          (b.foot ? '<tfoot><tr>' + b.foot.map(function (c, i) { return '<td style="text-align:' + b.align[i] + (enRouge(b, i, c) ? ';color:#c00000' : '') + '">' + esc(c) + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table></div>';
       }
     });
     return h;
@@ -980,8 +982,8 @@ var Core = (function () {
         pdf.autoTable({
           startY: y - 3, margin: { left: M, right: M, top: M, bottom: M }, theme: 'grid',
           head: [[{ content: clean(b.caption || ''), colSpan: b.head.length, styles: { halign: 'center' } }], b.head.map(function (c, i) { return { content: c, styles: { halign: b.align[i] === 'right' ? 'right' : 'left' } }; })],
-          body: b.body.map(function (r, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return r.map(function (c) { return g ? { content: clean(c), styles: { fontStyle: 'bold' } } : clean(c); }); }),
-          foot: b.foot ? [b.foot.map(function (c, i) { return { content: clean(c), styles: { halign: b.align[i] } }; })] : undefined, showFoot: 'lastPage', showHead: 'everyPage',
+          body: b.body.map(function (r, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return r.map(function (c, i) { var st2 = {}; if (g) st2.fontStyle = 'bold'; if (enRouge(b, i, c)) st2.textColor = [192, 0, 0]; return g || enRouge(b, i, c) ? { content: clean(c), styles: st2 } : clean(c); }); }),
+          foot: b.foot ? [b.foot.map(function (c, i) { return { content: clean(c), styles: enRouge(b, i, c) ? { halign: b.align[i], textColor: [192, 0, 0] } : { halign: b.align[i] } }; })] : undefined, showFoot: 'lastPage', showHead: 'everyPage',
           styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 1.4, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0], valign: 'middle' },
           headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
           footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
@@ -1012,7 +1014,7 @@ var Core = (function () {
     }
     var AL = { left: D.AlignmentType.LEFT, center: D.AlignmentType.CENTER, right: D.AlignmentType.RIGHT, justify: D.AlignmentType.JUSTIFIED };
     var kids = [];
-    function cellP(text, align, bold) { return new D.Paragraph({ alignment: AL[align] || AL.left, children: [new D.TextRun({ text: text, bold: !!bold, size: 19, font: 'Arial' })] }); }
+    function cellP(text, align, bold, rouge) { return new D.Paragraph({ alignment: AL[align] || AL.left, children: [new D.TextRun({ text: text, bold: !!bold, size: 19, font: 'Arial', color: rouge ? 'C00000' : undefined })] }); }
     doc.blocks.forEach(function (b) {
       if (b.t === 'sig2') {
         [0, 1].forEach(function (k) {
@@ -1038,7 +1040,7 @@ var Core = (function () {
       if (b.t === 'table') {
         if (b.label) kids.push(new D.Paragraph({ spacing: { before: 80, after: 80 }, keepNext: true, children: runs(b.label) }));
         var widths = b.widths.map(function (w) { return Math.round(TW * w); });
-        function row(cells, bold) { return new D.TableRow({ children: cells.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i], bold)] }); }) }); }
+        function row(cells, bold) { return new D.TableRow({ children: cells.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i], bold, enRouge(b, i, c))] }); }) }); }
         var rows = [new D.TableRow({ tableHeader: true, children: [new D.TableCell({ columnSpan: b.head.length, width: { size: TW, type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(b.caption || '', 'center', true)] })] }),
           new D.TableRow({ tableHeader: true, children: b.head.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i] === 'right' ? 'right' : 'left', true)] }); }) })];
         b.body.forEach(function (r, ri) { rows.push(row(r, !!(b.bold && b.bold.indexOf(ri) >= 0))); });

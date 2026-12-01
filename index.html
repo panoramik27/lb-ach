@@ -1096,18 +1096,34 @@ var Core = (function () {
     var m = membre(st, membreId), date = opts.date || today(), ex = exCourant(st);
     var ops = opsPeriode(st, ex.debut, date, false).filter(function (o) { var r = rub(st, o.rubriqueId); return o.membreId === m.id && o.sens === 'R' && !(r && r.vente); }).sort(parRubrique(st));
     var tot = 0, parR = {};
-    ops.forEach(function (o) { tot += o.montant; parR[o.rubriqueId] = (parR[o.rubriqueId] || 0) + o.montant; });
+    ops.forEach(function (o) { tot += o.montant; (parR[o.rubriqueId] = parR[o.rubriqueId] || []).push(o); });
+    // Versé au regard du montant attendu : sur l'exercice, ou sur toute la campagne pour une rubrique suivie sur sa durée
+    var verseCible = function (r) { var p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: date } : { debut: ex.debut, fin: date }, v = 0;
+      st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && o.membreId === m.id && valid(st, o) && o.date >= p.debut && o.date <= p.fin) v += o.montant; }); return v; };
+    var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (r.taux && r.ouverte !== false && r.collecte !== 'globale')); });
+    var avecReste = rubsR.some(function (r) { return r.taux; }), body = [], gras = [], totReste = 0;
+    rubsR.forEach(function (r) {
+      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), reste = r.taux ? Math.max(0, r.taux - verseCible(r)) : null;
+      if (reste !== null) totReste += reste;
+      var cr = function (v) { return avecReste ? [v] : []; };
+      if (!l.length) body.push([r.nom, '', '0'].concat(cr(num(reste))));
+      else if (l.length === 1) body.push([r.nom, frDate(l[0].date), num(l[0].montant)].concat(cr(reste === null ? '' : num(reste))));
+      else {
+        l.forEach(function (o) { body.push([r.nom, frDate(o.date), num(o.montant)].concat(cr(''))); });
+        gras.push(body.length); body.push(['Sous-total ' + r.nom, '', num(somme)].concat(cr(reste === null ? '' : num(reste))));
+      }
+    });
     var blocks = entete(st);
     blocks.push(P([T('RELEVE DES CONTRIBUTIONS', { b: true, u: true })], 'center'));
     blocks.push(P([T(m.nom, { b: true, size: 13 })], 'center'));
     blocks.push(P([T('Exercice ' + ex.libelle + ', situation au ' + longDate(date))], 'center'));
     blocks.push(gap(3));
-    if (ops.length) {
-      blocks.push({ t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: ops.map(function (o) { var r = rub(st, o.rubriqueId); return [r ? r.nom : '', frDate(o.date), num(o.montant)]; }), foot: ['Total', '', num(tot)] });
-      blocks.push(gap(2));
-      blocks.push(P([T('Récapitulatif par rubrique', { b: true, u: true })]));
-      blocks.push({ t: 'bullets', items: rubsOrdered(st).filter(function (r) { return parR[r.id]; }).map(function (r) { return { level: 0, runs: [T(r.nom + ' : '), T(xaf(parR[r.id]), { b: true })] }; }) });
-    } else blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
+    if (body.length) {
+      blocks.push(avecReste
+        ? { t: 'table', caption: 'Versements', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)', 'Reste (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot), num(totReste)] }
+        : { t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot)] });
+    }
+    if (!ops.length) blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
     var vm = ventesMembre(st, m.id);
     if (vm.length) {
       var tv = { du: 0, paye: 0, reste: 0 };
@@ -1186,7 +1202,7 @@ var Core = (function () {
       else if (b.t === 'table') {
         if (b.label) h += '<p class="d-p">' + runsHtml(b.label) + '</p>';
         h += '<div class="d-tw"><table class="d-t"><thead><tr><th colspan="' + b.head.length + '" class="d-cap">' + esc(b.caption || '') + '</th></tr><tr>' + b.head.map(function (c, i) { return '<th style="text-align:' + (b.align[i] === 'right' ? 'right' : 'left') + '">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-          b.body.map(function (row) { return '<tr>' + row.map(function (c, i) { return '<td style="text-align:' + b.align[i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>' +
+          b.body.map(function (row, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return '<tr>' + row.map(function (c, i) { return '<td style="text-align:' + b.align[i] + (g ? ';font-weight:700' : '') + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>' +
           (b.foot ? '<tfoot><tr>' + b.foot.map(function (c, i) { return '<td style="text-align:' + b.align[i] + '">' + esc(c) + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table></div>';
       }
     });
@@ -1276,7 +1292,7 @@ var Core = (function () {
         pdf.autoTable({
           startY: y - 3, margin: { left: M, right: M, top: M, bottom: M }, theme: 'grid',
           head: [[{ content: clean(b.caption || ''), colSpan: b.head.length, styles: { halign: 'center' } }], b.head.map(function (c, i) { return { content: c, styles: { halign: b.align[i] === 'right' ? 'right' : 'left' } }; })],
-          body: b.body.map(function (r) { return r.map(clean); }),
+          body: b.body.map(function (r, ri) { var g = b.bold && b.bold.indexOf(ri) >= 0; return r.map(function (c) { return g ? { content: clean(c), styles: { fontStyle: 'bold' } } : clean(c); }); }),
           foot: b.foot ? [b.foot.map(function (c, i) { return { content: clean(c), styles: { halign: b.align[i] } }; })] : undefined, showFoot: 'lastPage', showHead: 'everyPage',
           styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 1.4, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0], valign: 'middle' },
           headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
@@ -1337,7 +1353,7 @@ var Core = (function () {
         function row(cells, bold) { return new D.TableRow({ children: cells.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i], bold)] }); }) }); }
         var rows = [new D.TableRow({ tableHeader: true, children: [new D.TableCell({ columnSpan: b.head.length, width: { size: TW, type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(b.caption || '', 'center', true)] })] }),
           new D.TableRow({ tableHeader: true, children: b.head.map(function (c, i) { return new D.TableCell({ width: { size: widths[i], type: D.WidthType.DXA }, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [cellP(c, b.align[i] === 'right' ? 'right' : 'left', true)] }); }) })];
-        b.body.forEach(function (r) { rows.push(row(r, false)); });
+        b.body.forEach(function (r, ri) { rows.push(row(r, !!(b.bold && b.bold.indexOf(ri) >= 0))); });
         if (b.foot) rows.push(row(b.foot, true));
         kids.push(new D.Table({ width: { size: TW, type: D.WidthType.DXA }, columnWidths: widths, rows: rows }));
         kids.push(new D.Paragraph({ spacing: { after: 120 }, children: [] }));
@@ -1774,7 +1790,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261201-50cf79b', VERSION_DATE = '01/12/2026';
+  var VERSION = '20261201-3471006', VERSION_DATE = '01/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */

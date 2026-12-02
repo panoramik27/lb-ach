@@ -585,7 +585,9 @@ var Core = (function () {
     var part0 = lo.solde - lo.chapelle - (lo.frais || 0), u = 0;
     if (lo.at) st.operations.forEach(function (o) { if (o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && saisieOp(o) > lo.at) u += fraisRetrait(st, o.montant); });
     var ch = soldeMode(st, 'OM', date || today()), fr = fraisRetrait(st, ch), part = part0 - u;
-    return { controle: lo, chapelle: ch, frais: fr, part: part, attendu: part + ch + fr, change: ch !== lo.chapelle || u > 0, sansFrais: u };
+    // Dette envers la chapelle : l'argent de la chapelle qui manquait au contrôle (les frais de retrait à couvrir viennent en plus)
+    var dette = part < 0 ? Math.max(0, Math.min(lo.chapelle - lo.solde, -part)) : 0;
+    return { controle: lo, chapelle: ch, frais: fr, part: part, dette: dette, attendu: part + ch + fr, change: ch !== lo.chapelle || u > 0, sansFrais: u };
   }
   /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
   function nomTresorier(st) { return (st.config.tresorier || '').trim(); }

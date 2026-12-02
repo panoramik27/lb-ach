@@ -547,13 +547,14 @@ nav button.on { color: var(--accent); }
     }
     h += '</section>';
     if (sE < 0 || sOM < 0) h += '<div class="note">' + (sE < 0 ? 'Espèces' : 'Orange Money') + ' en dessous de zéro : soit vous avez avancé votre propre argent, soit des opérations sont enregistrées avec le mauvais « Où est l\'argent ». Touchez « ' + (sE < 0 ? 'En espèces' : 'Sur Orange Money') + ' » ci-dessus pour voir les lignes.</div>';
-    var lc = S.controles[S.controles.length - 1];
+    var lc = S.controles[S.controles.length - 1], lo = (S.controlesOM || [])[(S.controlesOM || []).length - 1];
     h += '<div class="card form"><div class="sec-h" style="margin:0"><h3>Contrôle de caisse</h3><button type="button" class="btn sm" data-act="new-tr">Retrait ou dépôt</button></div>' +
       '<p class="muted">Comparez l\'argent réel aux soldes de l\'application\u00a0: ' + X(sE) + ' en espèces, ' + X(sOM) + ' sur Orange Money pour la chapelle.</p>' +
       '<div class="grid2"><label>Espèces comptées<input id="ct-e" inputmode="numeric" placeholder="Compté" autocomplete="off"></label><label>Solde Orange Money<input id="om-solde" inputmode="numeric" placeholder="Affiché" autocomplete="off"></label></div>' +
       '<p id="ct-e-res" class="muted" aria-live="polite"></p><p id="om-part" class="muted" aria-live="polite"></p>' +
-      '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle des espèces</button>' +
-      (lc ? '<p class="muted">Dernier contrôle le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') + '</div>';
+      '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle</button>' +
+      (lc ? '<p class="muted">Dernier contrôle des espèces le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') +
+      (lo ? '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + ', ' + (lo.solde >= lo.chapelle ? 'votre part ' + X(lo.solde - lo.chapelle) : 'il manquait ' + X(lo.chapelle - lo.solde)) + '.</p>' : '') + '</div>';
     if (ar.length) {
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
         ar.map(function (x) { var fn = fonctionNom(x.det); return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(x.det) + '</span><span class="s wrap">' + (S.config.soldeInitialAR && C.norm(x.det) === C.norm(S.config.detInitial || '') ? 'Trésorier sortant · doit encore ' : (fn ? E(fn) + ' · ' : '') + 'Détient ') + X(x.montant) + '</span></span><button type="button" class="btn sm" data-act="remise" data-v="' + E(x.det) + '">Reçu</button></div>'; }).join('') + '</div></div>';
@@ -1805,11 +1806,19 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       ui.fe = {}; ui.date = fd; ui.rubR = null; resetPay('payR'); commit(fn + ' montant' + (fn > 1 ? 's' : '') + ' enregistré' + (fn > 1 ? 's' : '') + ' · ' + C.xaf(ft2) + '.' + lf); window.scrollTo(0, 0); return;
     }
     if (a === 'ct-save') {
-      var ce = $('#ct-e'), vE = ce && ce.value.trim() ? amountIn(ce.value) : null;
-      if (vE === null) { toast('Tapez d\'abord les espèces comptées.'); return; }
-      var att = C.soldeMode(S, 'E', C.today());
-      S.controles.push({ date: C.today(), especes: vE, attendu: att, ecart: vE - att });
-      commit(vE === att ? 'Contrôle enregistré : caisse conforme' : vE < att ? 'Contrôle enregistré : il manque ' + C.xaf(att - vE) : 'Contrôle enregistré : excédent de ' + C.xaf(vE - att)); return;
+      var ce = $('#ct-e'), vE = ce && ce.value.trim() ? amountIn(ce.value) : null, co = $('#om-solde'), vO = co && co.value.trim() ? amountIn(co.value) : null, msgs = [];
+      if (vE === null && vO === null) { toast('Tapez les espèces comptées, le solde Orange Money, ou les deux.'); return; }
+      if (vE !== null) {
+        var att = C.soldeMode(S, 'E', C.today());
+        S.controles.push({ date: C.today(), especes: vE, attendu: att, ecart: vE - att });
+        msgs.push(vE === att ? 'espèces conformes' : vE < att ? 'il manque ' + C.xaf(att - vE) + ' en espèces' : 'excédent de ' + C.xaf(vE - att) + ' en espèces');
+      }
+      if (vO !== null) {
+        var pc = C.soldeMode(S, 'OM', C.today());
+        S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), solde: vO, chapelle: pc });
+        msgs.push(vO >= pc ? 'votre part Orange Money ' + C.xaf(vO - pc) : 'il manque ' + C.xaf(pc - vO) + ' sur Orange Money');
+      }
+      commit('Contrôle enregistré : ' + msgs.join(', ')); return;
     }
     if (a === 'seg') {
       var hid = document.getElementById(b.dataset.for); if (!hid) return;

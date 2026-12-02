@@ -112,7 +112,7 @@ var Core = (function () {
   }
   /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
   function repartir(st) {
-    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.ventes = []; st.relances = [];
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.controlesOM = []; st.ventes = []; st.relances = [];
     st.membres = st.membres.filter(function (m) { return !m.demo; });
     st.membres.forEach(function (m) { m.inscrits = []; });
     st.config.lastBackup = '';
@@ -298,7 +298,7 @@ var Core = (function () {
   }
   /* Les sauvegardes acceptées sont au format courant (voir lisible) ; on complète seulement les champs absents. */
   function migrate(st) {
-    st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
+    st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.controlesOM = st.controlesOM || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
     st.ventes = st.ventes || [];   // 13 : articles en vente
     st.relances = st.relances || [];   // relances envoyées : { rubriqueId, membreId, date, canal }
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)

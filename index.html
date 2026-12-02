@@ -897,7 +897,9 @@ var Core = (function () {
     var part0 = lo.solde - lo.chapelle - (lo.frais || 0), u = 0;
     if (lo.at) st.operations.forEach(function (o) { if (o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && saisieOp(o) > lo.at) u += fraisRetrait(st, o.montant); });
     var ch = soldeMode(st, 'OM', date || today()), fr = fraisRetrait(st, ch), part = part0 - u;
-    return { controle: lo, chapelle: ch, frais: fr, part: part, attendu: part + ch + fr, change: ch !== lo.chapelle || u > 0, sansFrais: u };
+    // Dette envers la chapelle : l'argent de la chapelle qui manquait au contrôle (les frais de retrait à couvrir viennent en plus)
+    var dette = part < 0 ? Math.max(0, Math.min(lo.chapelle - lo.solde, -part)) : 0;
+    return { controle: lo, chapelle: ch, frais: fr, part: part, dette: dette, attendu: part + ch + fr, change: ch !== lo.chapelle || u > 0, sansFrais: u };
   }
   /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
   function nomTresorier(st) { return (st.config.tresorier || '').trim(); }
@@ -1814,7 +1816,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261202-a5da46a', VERSION_DATE = '02/12/2026';
+  var VERSION = '20261202-6250be2', VERSION_DATE = '02/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2078,9 +2080,12 @@ if (typeof module !== 'undefined') module.exports = Core;
       (lc ? '<p class="muted">Dernier contrôle des espèces le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') +
       (lo ? (function () {
         var lf = lo.frais || 0, rest = lo.solde - lo.chapelle - lf, su = C.suiviOM(S);
-        var h2 = '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : 'il manquait ' + X(-rest)) + '.</p>';
+        var h2 = '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : lo.solde < lo.chapelle ? '<span class="out">vous deviez ' + X(lo.chapelle - lo.solde) + ' à la chapelle</span>' : 'il manquait ≈ ' + X(-rest) + ' pour les frais de retrait') + '.</p>';
         if (su && su.change) h2 += '<div class="card" style="margin:8px 0 0"><div class="kv"><span>Part de la chapelle aujourd\'hui</span><span class="amt">' + X(su.chapelle) + '</span></div>' +
-          '<div class="kv"><span>Frais pour la retirer ≈</span><span class="amt">' + X(su.frais) + '</span></div><div class="kv"><span>Votre part</span><span class="amt">' + (su.part >= 0 ? X(su.part) : '− ' + X(-su.part)) + '</span></div>' +
+          '<div class="kv"><span>Frais pour la retirer ≈</span><span class="amt">' + X(su.frais) + '</span></div>' +
+          (su.part >= 0 ? '<div class="kv"><span>Votre part</span><span class="amt">' + X(su.part) + '</span></div>'
+            : su.dette > 0 ? '<div class="kv strong"><span class="out">Vous devez à la chapelle</span><span class="amt out">' + X(su.dette) + '</span></div><p class="muted">Pour qu\'elle puisse retirer sa part, remettez ' + X(-su.part) + ' sur le compte, frais de retrait compris.</p>'
+            : '<div class="kv"><span>Votre part</span><span class="amt">' + X(0) + '</span></div><p class="muted">Il manque ≈ ' + X(-su.part) + ' pour les frais de retrait.</p>') +
           '<div class="kv strong"><span>Solde attendu sur votre compte</span><span class="amt">' + X(su.attendu) + '</span></div>' +
           '<p class="muted">Mis à jour avec vos saisies pour la chapelle depuis le contrôle' + (su.sansFrais ? ', dont ' + X(su.sansFrais) + ' de frais non payés par des membres' : '') + '. Valable si vous n\'avez fait aucune opération personnelle ; sinon, retapez le solde affiché.</p></div>';
         return h2; })() : '') +
@@ -2792,6 +2797,12 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   /* Cotisation du gâteau d'un mois : qui est fêté, qui a cotisé, message privé à ceux qui n'ont pas encore cotisé. */
   /* Résumé d'une période : fêtés, parts payées, encaissé et dépensé. */
+  /* Compte Orange Money en dessous de la part de la chapelle : la dette envers la chapelle, puis ce qu'il faut remettre frais compris. */
+  function detteOM(solde, part, frais) {
+    var dette = Math.max(0, part - solde), remettre = part + frais - solde;
+    return dette > 0 ? '<strong class="out">Vous devez ' + X(dette) + ' à la chapelle.</strong> Pour qu\'elle puisse retirer sa part, remettez ' + X(remettre) + ' sur le compte, frais de retrait compris.'
+      : 'Votre part personnelle : ' + X(0) + '. Il manque ≈ ' + X(remettre) + ' pour les frais de retrait de la part de la chapelle.';
+  }
   function gateauResume(gm) {
     return '<div class="card"><div class="kv"><span>Parts payées</span><span class="amt">' + gm.nPaye + ' sur ' + gm.lignes.length + '</span></div>' +
       '<div class="kv"><span>Attendu</span><span class="amt">' + X(gm.attendu) + '</span></div><div class="kv"><span>Encaissé</span><span class="amt">' + X(gm.encaisse) + '</span></div>' +
@@ -3349,7 +3360,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (vO !== null) {
         var pc = C.soldeMode(S, 'OM', C.today()), pf = C.fraisRetrait(S, pc);
         S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), at: Date.now(), solde: vO, chapelle: pc, frais: pf });
-        msgs.push(vO >= pc + pf ? 'votre part Orange Money ' + C.xaf(vO - pc - pf) : 'il manque ' + C.xaf(pc + pf - vO) + ' sur Orange Money');
+        msgs.push(vO >= pc + pf ? 'votre part Orange Money ' + C.xaf(vO - pc - pf) : vO < pc ? 'vous devez ' + C.xaf(pc - vO) + ' à la chapelle' : 'il manque ≈ ' + C.xaf(pc + pf - vO) + ' pour les frais de retrait');
       }
       commit('Contrôle enregistré : ' + msgs.join(', ')); return;
     }
@@ -3492,7 +3503,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var tel = amountIn(t.value), part = C.soldeMode(S, 'OM', C.today()), out = $('#om-part');
       if (!t.value.trim()) out.textContent = '';
       else { var fr = C.fraisRetrait(S, part), lib = 'Part de la chapelle ' + X(part) + ', frais pour la retirer ≈ ' + X(fr) + '. ';
-        out.innerHTML = tel >= part + fr ? lib + 'Votre part personnelle : <strong>' + X(tel - part - fr) + '</strong>' : lib + 'Il manque <strong>' + X(part + fr - tel) + '</strong> sur le compte.'; }
+        out.innerHTML = tel >= part + fr ? lib + 'Votre part personnelle : <strong>' + X(tel - part - fr) + '</strong>' : lib + detteOM(tel, part, fr); }
     }
     else if (t.id === 'p-ent') ui.etat.entrant = t.value;
     else if (t.id === 'q') { ui.q = t.value; $('#mlist').innerHTML = membresRows(); }

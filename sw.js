@@ -1,5 +1,5 @@
 /* LB ACH — fonctionnement hors connexion. Fichier produit par build.py : ne pas modifier à la main. */
-const VERSION = '20261202-a5da46a';
+const VERSION = '20261202-6250be2';
 const CACHE = 'lb-ach-' + VERSION;
 const FILES = [
   "./",

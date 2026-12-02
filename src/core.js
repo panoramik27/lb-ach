@@ -565,8 +565,16 @@ var Core = (function () {
   /* Ligne de paiement des messages privés ; avec le numéro Orange Money, on demande le justificatif en réponse (WhatsApp) ou le SMS de confirmation (SMS). */
   function ligneVersement(st, g, sms) {
     var n = numeroOM(st); if (!n) return 'Merci de vous rapprocher du trésorier.';
-    return 'Vous pouvez verser par Orange Money au ' + g(n) + ', ou vous rapprocher du trésorier.\n' +
+    return 'Vous pouvez verser par Orange Money au ' + g(n) + ', frais de retrait inclus, ou vous rapprocher du trésorier.\n' +
       (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
+  }
+  /* Frais de retrait Orange Money estimés (taux réglable dans Réglages, 1,24 % par défaut : 124 F pour 10 000 F). */
+  function tauxFraisOM(st) { var t = st.config.fraisOM; return t === undefined || t === null || t === '' || isNaN(+t) ? 1.24 : +t; }
+  function fraisRetrait(st, montant) { return Math.round((montant || 0) * tauxFraisOM(st) / 100); }
+  /* Versements reçus par Orange Money pour lesquels le membre n'a pas ajouté les frais de retrait. */
+  function sansFraisOM(st, date) {
+    var l = st.operations.filter(function (o) { return o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && o.date <= (date || today()); });
+    return { ops: l, n: l.length, frais: l.reduce(function (a, o) { return a + fraisRetrait(st, o.montant); }, 0) };
   }
   /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
   function nomTresorier(st) { return (st.config.tresorier || '').trim(); }
@@ -775,7 +783,7 @@ var Core = (function () {
       list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (r.taux && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
       out.push(''); out.push('Ils sont priés de ' + fin);
     } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
-    if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
+    if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*, frais de retrait inclus.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
     out.push('Merci à tous ceux qui ont déjà contribué.');
     out.push(''); out.push('Le Trésorier'); out.push(nomTresorier(st));
     return out.join('\n');
@@ -1461,7 +1469,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, tauxFraisOM: tauxFraisOM, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

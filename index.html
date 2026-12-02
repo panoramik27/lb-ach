@@ -1006,7 +1006,7 @@ var Core = (function () {
       var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p;
     });
     var et = etapeRelance(r);
-    return st.membres.map(function (m) {
+    return st.membres.filter(function (m) { return !m.exempt; }).map(function (m) {
       var v = tot[m.id] || 0, rl = rel[m.id] || null;
       return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
@@ -1114,6 +1114,12 @@ var Core = (function () {
     return out.join('\n');
   }
 
+  function bilanRubrique(st, r, date) {
+    date = date || today();
+    var e = exerciceAt(st, date) || exCourant(st), debut = r.periode === 'duree' ? st.config.dateInitial : e.debut, t = totaux(st, r, debut, date);
+    var report = r.type === 'affecte' && r.periode !== 'duree' ? soldeRubrique(st, r, joursAvant(debut, 1)) : r.type === 'affecte' ? (r.soldeInitial || 0) : 0;
+    return { debut: debut, campagne: r.periode === 'duree', report: report, R: t.R, D: t.D, reste: report + t.R - t.D, reserve: r.type === 'affecte' };
+  }
   /* ---------- État général : chaque adhérent, chaque rubrique, à une date ---------- */
   function etatGeneral(st, date) {
     date = date || today();
@@ -1125,13 +1131,13 @@ var Core = (function () {
       a[o.rubriqueId] = true; var k = o.membreId + '|' + o.rubriqueId; tot[k] = (tot[k] || 0) + o.montant;
     });
     var rs = rubsOrdered(st).filter(function (r) { return !r.vente && r.collecte !== 'globale' && (a[r.id] || (r.taux && r.ouverte !== false)); });
-    var ms = st.membres.slice().sort(byName), body = [], rouge = {}, totR = rs.map(function () { return 0; }), grand = 0, avecTaux = false;
+    var ms = st.membres.filter(function (m) { return !m.exempt || rs.some(function (r) { return tot[m.id + '|' + r.id]; }); }).sort(byName), body = [], rouge = {}, totR = rs.map(function () { return 0; }), grand = 0, avecTaux = false;
     ms.forEach(function (m, mi) {
       var t = 0, row = [String(mi + 1), m.nom];
       rs.forEach(function (r, ri) {
         var v = tot[m.id + '|' + r.id] || 0; t += v; totR[ri] += v;
         if (r.taux) avecTaux = true;
-        if (r.taux && v > 0 && v < r.taux) rouge[mi + ':' + (ri + 2)] = true;
+        if (r.taux && !m.exempt && v > 0 && v < r.taux) rouge[mi + ':' + (ri + 2)] = true;
         row.push(v ? num(v) : '');
       });
       grand += t; row.push(t ? num(t) : ''); body.push(row);
@@ -1176,10 +1182,10 @@ var Core = (function () {
     // Versé au regard du montant attendu : sur l'exercice, ou sur toute la campagne pour une rubrique suivie sur sa durée
     var verseCible = function (r) { var p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: date } : { debut: ex.debut, fin: date }, v = 0;
       st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && o.membreId === m.id && valid(st, o) && o.date >= p.debut && o.date <= p.fin) v += o.montant; }); return v; };
-    var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (r.taux && r.ouverte !== false && r.collecte !== 'globale')); });
-    var avecReste = rubsR.some(function (r) { return r.taux; }), body = [], gras = [], totReste = 0;
+    var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (!m.exempt && r.taux && r.ouverte !== false && r.collecte !== 'globale')); });
+    var avecReste = !m.exempt && rubsR.some(function (r) { return r.taux; }), body = [], gras = [], totReste = 0;
     rubsR.forEach(function (r) {
-      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), reste = r.taux ? Math.max(0, r.taux - verseCible(r)) : null;
+      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), reste = r.taux && !m.exempt ? Math.max(0, r.taux - verseCible(r)) : null;
       if (reste !== null) totReste += reste;
       var cr = function (v) { return avecReste ? [v] : []; };
       if (!l.length) body.push([r.nom, '', '0'].concat(cr(num(reste))));
@@ -1541,7 +1547,7 @@ var Core = (function () {
     var ids = fetes.map(function (m) { return m.id; });
     st.operations.forEach(function (o) { if (o.rubriqueId !== r.id || !valid(st, o) || !dans(o.date)) return; if (o.sens === 'R') { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } else if (o.sens === 'D') dep += o.montant; });
     (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && dans(x.date)) { var q = rel[x.membreId] || { n: 0, date: '' }; q.n++; if (x.date >= q.date) { q.date = x.date; q.canal = x.canal; } rel[x.membreId] = q; } });
-    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
+    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return !m.exempt && (r.fetesCotisent || ids.indexOf(m.id) < 0); }).map(function (m) {
       var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, part - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: part ? v >= part : v > 0 };
     }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
     return { r: r, p: p, fetes: fetes, lignes: lignes, part: part, attendu: part * lignes.length, encaisse: enc, depense: dep, nPaye: lignes.filter(function (x) { return x.paye; }).length,
@@ -1844,7 +1850,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1866,7 +1872,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261202-92533c3', VERSION_DATE = '02/12/2026';
+  var VERSION = '20261203-c61540f', VERSION_DATE = '03/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2365,7 +2371,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       var m = x.m, ins = (m.inscrits || []).indexOf(e.id) >= 0;
       var sub = ui.mfilter === 'inscrits' ? (m._di !== '9999' ? 'Inscrit le ' + C.frDate(m._di) : 'Inscrit') + ' · versé ' + X(tot[m.id] || 0) : 'Versé sur l\'exercice : ' + X(tot[m.id] || 0);
       // Fonction et inscription sous le nom, pour laisser au nom toute la largeur
-      var tg = (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '');
+      var tg = (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '') + (m.exempt ? '<span class="tag">Non assujetti</span>' : '');
       return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + sub + '</span>' + (tg ? '<span class="tags">' + tg + '</span>' : '') + '</span></button>';
     }).join('') + '</div>';
   }
@@ -2388,6 +2394,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
       (m.tel && !C.telWa(m.tel) ? '<p class="note">Numéro incomplet : il faut 9 chiffres, par exemple 6 90 12 34 56. Les relances ne pourront pas lui être envoyées.</p>' : '') +
       segCtl('m-wa', m.sansWa ? 'non' : 'oui', [['oui', 'WhatsApp'], ['non', 'SMS (pas de WhatsApp)']], 'Relances par') +
+      segCtl('m-ex', m.exempt ? 'non' : 'oui', [['oui', 'Assujetti'], ['non', 'Non assujetti']], 'Contributions') +
+      '<p class="muted">« Non assujetti », pour le pasteur par exemple : jamais relancé, pas de part du gâteau, rien « à verser » sur son relevé. Ses dons éventuels restent enregistrés.</p>' +
       '<div class="fld"><span class="fl">Anniversaire</span><div class="grid2"><select id="m-aj" aria-label="Jour"><option value="">Jour</option>' +
       Array.apply(null, Array(31)).map(function (x, i) { var d = C.pad(i + 1); return '<option value="' + d + '"' + (m.anniv && m.anniv.slice(3) === d ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') +
       '</select><select id="m-am" aria-label="Mois"><option value="">Mois</option>' +
@@ -2449,7 +2457,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
         if (C.dateAttendue(r)) right += '<span class="pill due">Date à préciser</span>';
         else if (b) { var p = Math.round(tt.R / b * 100); right = '<span class="amt">' + p + ' %</span><span class="s">de ' + E(C.num(b)) + '</span>'; }
-        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) : '') + '</span>' +
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) + (r.type !== 'affecte' ? ' · reste ' + E(C.num(tt.R - tt.D)) : '') : '') + '</span>' +
           (b && r.type !== 'affecte' ? '<span class="bar"><i style="width:' + Math.min(100, Math.round(tt.R / b * 100)) + '%"></i></span>' : '') + '</span><span class="right">' + right + '</span></button>';
       }).join('') + '</div>';
     });
@@ -2582,6 +2590,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (C.dateAttendue(r)) h += '<div class="note">Date de l\'événement à préciser dans « Modifier la rubrique ».</div>';
     if (evs.length && !r.vente) h += '<p class="muted">' + (evs.length > 1 ? 'Échéances : ' : 'Événement le ') + evs.map(function (x) { return '<b>' + C.frDate(x.date) + '</b>' + (x.lib ? ' (' + E(x.lib) + ')' : ''); }).join(', ') + (r.delai ? ' · délai de contribution le ' + C.frDate(r.delai) : '') + '</p>';
     var lib = r.periode === 'duree' ? 'de la campagne' : E(e.libelle);
+    if (!r.vente && !r.divers) {
+      var bl = C.bilanRubrique(S, r);
+      if (bl.R || bl.D || bl.report) h += '<div class="card"><h3>Bilan ' + lib + '</h3>' +
+        (bl.report ? '<div class="kv"><span>Report des exercices précédents</span><span class="amt">' + X(bl.report) + '</span></div>' : '') +
+        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div><div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
+        '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Reste') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
+        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p></div>';
+    }
     if (r.vente) h += venteBloc(r);
     else {
       h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], '', 'sm') + '</div>';
@@ -3654,7 +3670,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var e = ex(), mm = id ? C.membre(S, id) : createMembre(nom);
       var aj = v('#m-aj'), am = v('#m-am');
       if (!!aj !== !!am) { toast('Pour l\'anniversaire, choisissez le jour et le mois, ou aucun des deux.'); manque(f.querySelector(aj ? '#m-am' : '#m-aj')); return; }
-      mm.nom = nom; mm.tel = v('#m-tel').trim(); if (v('#m-wa') === 'non') mm.sansWa = true; else delete mm.sansWa;
+      mm.nom = nom; mm.tel = v('#m-tel').trim(); if (v('#m-wa') === 'non') mm.sansWa = true; else delete mm.sansWa; if (v('#m-ex') === 'non') mm.exempt = true; else delete mm.exempt;
       if (aj) mm.anniv = am + '-' + aj; else delete mm.anniv;
       if (mm.tel && !C.telWa(mm.tel)) setTimeout(function () { toast('Fiche enregistrée, mais le numéro est incomplet : 9 chiffres attendus.'); }, 50);
       mm.inscrits = (mm.inscrits || []).filter(function (x) { return x !== e.id; });

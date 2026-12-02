@@ -397,7 +397,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 19, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 20, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -619,6 +619,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 20 : une rubrique datée (délai ou événement) sort une liste provisoire puis définitive, jamais un « état à date »
+    if ((st.depV || 0) < 20) st.rubriques.forEach(function (r) { if (r.liste === 'etat' && !r.sansDate && !r.anniv && !r.vente && (r.delai || (r.evenements || []).length)) r.liste = 'pd'; });
     // 19 : nom du trésorier sous la forme courte « Prénom NOM » (« NOM POSTNOM Prénom » devient « Prénom NOM »)
     if ((st.depV || 0) < 19) {
       var w = String(st.config.tresorier || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });
@@ -1793,7 +1795,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261202-a1b8de1', VERSION_DATE = '02/12/2026';
+  var VERSION = '20261202-a4d0290', VERSION_DATE = '02/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2423,7 +2425,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<label>Budget ' + E(e.libelle) + ' (XAF)<input id="r-bud" inputmode="numeric" value="' + ((r.budgets || {})[e.id] || '') + '" placeholder="Aucun"></label></div>') +
       segCtl('r-col', r.collecte === 'globale' ? 'globale' : 'nominative', [['nominative', 'Par adhérent'], ['globale', 'Globale, sans nom']], 'Collecte') +
       segCtl('r-per', r.periode === 'duree' ? 'duree' : 'exercice', [['exercice', 'Exercice (nov. à oct.)'], ['duree', 'Campagne entière']], 'Période suivie') +
-      segCtl('r-liste', r.liste === 'etat' ? 'etat' : 'pd', [['etat', 'État à date'], ['pd', 'Provisoire puis définitive']], 'Listes envoyées au groupe') +
+      (!r.sansDate && (r.delai || (r.evenements || []).length) ? '<p class="muted">Listes envoyées au groupe : « Liste provisoire » en rouge tant que la rubrique est ouverte, puis « Liste définitive » une fois clôturée.</p>' :
+        segCtl('r-liste', r.liste === 'etat' ? 'etat' : 'pd', [['etat', 'État à date (sans échéance)'], ['pd', 'Provisoire puis définitive']], 'Listes envoyées au groupe')) +
       segCtl('r-det', r.detail ? 'oui' : 'non', [['non', 'Total seul'], ['oui', 'Détail par nom']], 'Noms dans le rapport mensuel') +
       segCtl('r-st', r.ouverte === false ? 'close' : 'ouverte', [['ouverte', 'Ouverte'], ['close', 'Clôturée']], 'Statut') +
       '<label>Intitulé de ses dépenses dans le rapport (facultatif)<input id="r-ld" value="' + E(r.libDepense || '') + '" placeholder="Ex. Assessment de la paroisse" autocomplete="off"></label>' +
@@ -3555,6 +3558,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var partAvant = r.part; if (r.anniv) { r.fetesCotisent = v('#r-fc') === 'oui'; r.part = amountIn(v('#r-part')); } r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.evenements = [0, 1, 2, 3].map(function (i) { return { date: v('#r-evt' + i) || '', lib: String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       if (!r.evenements.length) delete r.evenements; delete r.evenement;
       if (v('#r-sd') === 'non' || r.anniv) r.sansDate = true; else delete r.sansDate;
+      if (!r.sansDate && !r.anniv && (r.delai || (r.evenements || []).length)) r.liste = 'pd';
       if (r.anniv && (!r.montantDefaut || r.montantDefaut === partAvant)) r.montantDefaut = r.part;
       if (r.evenements && r.delai && r.delai > r.evenements[0].date) setTimeout(function () { toast('Attention : le délai de contribution tombe après la date de l\'événement.'); }, 50);
       r.relances = [0, 1, 2].map(function (i) { var tx = String(v('#r-rel' + i) || '').trim(); return tx === '' ? -1 : parseInt(tx, 10); }).filter(function (n) { return n >= 0; }); r.periode = v('#r-per') === 'duree' ? 'duree' : 'exercice'; r.collecte = v('#r-col') === 'globale' ? 'globale' : 'nominative';

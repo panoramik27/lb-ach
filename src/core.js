@@ -85,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 19, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 20, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -307,6 +307,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 20 : une rubrique datée (délai ou événement) sort une liste provisoire puis définitive, jamais un « état à date »
+    if ((st.depV || 0) < 20) st.rubriques.forEach(function (r) { if (r.liste === 'etat' && !r.sansDate && !r.anniv && !r.vente && (r.delai || (r.evenements || []).length)) r.liste = 'pd'; });
     // 19 : nom du trésorier sous la forme courte « Prénom NOM » (« NOM POSTNOM Prénom » devient « Prénom NOM »)
     if ((st.depV || 0) < 19) {
       var w = String(st.config.tresorier || '').trim().split(/\s+/).filter(Boolean), maj = w.filter(function (x) { return x === x.toUpperCase() && /[A-Z]/.test(x); }), pre = w.filter(function (x) { return maj.indexOf(x) < 0; });

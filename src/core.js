@@ -694,7 +694,7 @@ var Core = (function () {
       var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p;
     });
     var et = etapeRelance(r);
-    return st.membres.map(function (m) {
+    return st.membres.filter(function (m) { return !m.exempt; }).map(function (m) {
       var v = tot[m.id] || 0, rl = rel[m.id] || null;
       return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
@@ -802,6 +802,12 @@ var Core = (function () {
     return out.join('\n');
   }
 
+  function bilanRubrique(st, r, date) {
+    date = date || today();
+    var e = exerciceAt(st, date) || exCourant(st), debut = r.periode === 'duree' ? st.config.dateInitial : e.debut, t = totaux(st, r, debut, date);
+    var report = r.type === 'affecte' && r.periode !== 'duree' ? soldeRubrique(st, r, joursAvant(debut, 1)) : r.type === 'affecte' ? (r.soldeInitial || 0) : 0;
+    return { debut: debut, campagne: r.periode === 'duree', report: report, R: t.R, D: t.D, reste: report + t.R - t.D, reserve: r.type === 'affecte' };
+  }
   /* ---------- État général : chaque adhérent, chaque rubrique, à une date ---------- */
   function etatGeneral(st, date) {
     date = date || today();
@@ -813,13 +819,13 @@ var Core = (function () {
       a[o.rubriqueId] = true; var k = o.membreId + '|' + o.rubriqueId; tot[k] = (tot[k] || 0) + o.montant;
     });
     var rs = rubsOrdered(st).filter(function (r) { return !r.vente && r.collecte !== 'globale' && (a[r.id] || (r.taux && r.ouverte !== false)); });
-    var ms = st.membres.slice().sort(byName), body = [], rouge = {}, totR = rs.map(function () { return 0; }), grand = 0, avecTaux = false;
+    var ms = st.membres.filter(function (m) { return !m.exempt || rs.some(function (r) { return tot[m.id + '|' + r.id]; }); }).sort(byName), body = [], rouge = {}, totR = rs.map(function () { return 0; }), grand = 0, avecTaux = false;
     ms.forEach(function (m, mi) {
       var t = 0, row = [String(mi + 1), m.nom];
       rs.forEach(function (r, ri) {
         var v = tot[m.id + '|' + r.id] || 0; t += v; totR[ri] += v;
         if (r.taux) avecTaux = true;
-        if (r.taux && v > 0 && v < r.taux) rouge[mi + ':' + (ri + 2)] = true;
+        if (r.taux && !m.exempt && v > 0 && v < r.taux) rouge[mi + ':' + (ri + 2)] = true;
         row.push(v ? num(v) : '');
       });
       grand += t; row.push(t ? num(t) : ''); body.push(row);
@@ -864,10 +870,10 @@ var Core = (function () {
     // Versé au regard du montant attendu : sur l'exercice, ou sur toute la campagne pour une rubrique suivie sur sa durée
     var verseCible = function (r) { var p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: date } : { debut: ex.debut, fin: date }, v = 0;
       st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && o.membreId === m.id && valid(st, o) && o.date >= p.debut && o.date <= p.fin) v += o.montant; }); return v; };
-    var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (r.taux && r.ouverte !== false && r.collecte !== 'globale')); });
-    var avecReste = rubsR.some(function (r) { return r.taux; }), body = [], gras = [], totReste = 0;
+    var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (!m.exempt && r.taux && r.ouverte !== false && r.collecte !== 'globale')); });
+    var avecReste = !m.exempt && rubsR.some(function (r) { return r.taux; }), body = [], gras = [], totReste = 0;
     rubsR.forEach(function (r) {
-      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), reste = r.taux ? Math.max(0, r.taux - verseCible(r)) : null;
+      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), reste = r.taux && !m.exempt ? Math.max(0, r.taux - verseCible(r)) : null;
       if (reste !== null) totReste += reste;
       var cr = function (v) { return avecReste ? [v] : []; };
       if (!l.length) body.push([r.nom, '', '0'].concat(cr(num(reste))));
@@ -1229,7 +1235,7 @@ var Core = (function () {
     var ids = fetes.map(function (m) { return m.id; });
     st.operations.forEach(function (o) { if (o.rubriqueId !== r.id || !valid(st, o) || !dans(o.date)) return; if (o.sens === 'R') { enc += o.montant; if (o.membreId) tot[o.membreId] = (tot[o.membreId] || 0) + o.montant; } else if (o.sens === 'D') dep += o.montant; });
     (st.relances || []).forEach(function (x) { if (x.rubriqueId === r.id && dans(x.date)) { var q = rel[x.membreId] || { n: 0, date: '' }; q.n++; if (x.date >= q.date) { q.date = x.date; q.canal = x.canal; } rel[x.membreId] = q; } });
-    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return r.fetesCotisent || ids.indexOf(m.id) < 0; }).map(function (m) {
+    var lignes = !fetes.length ? [] : st.membres.filter(function (m) { return !m.exempt && (r.fetesCotisent || ids.indexOf(m.id) < 0); }).map(function (m) {
       var v = tot[m.id] || 0; return { m: m, verse: v, reste: Math.max(0, part - v), tel: telWa(m.tel), relance: rel[m.id] || null, paye: part ? v >= part : v > 0 };
     }).sort(function (a, b) { return (a.paye ? 1 : 0) - (b.paye ? 1 : 0) || byName(a.m, b.m); });
     return { r: r, p: p, fetes: fetes, lignes: lignes, part: part, attendu: part * lignes.length, encaisse: enc, depense: dep, nPaye: lignes.filter(function (x) { return x.paye; }).length,
@@ -1532,7 +1538,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

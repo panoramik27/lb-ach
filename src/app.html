@@ -795,7 +795,7 @@ nav button.on { color: var(--accent); }
       var m = x.m, ins = (m.inscrits || []).indexOf(e.id) >= 0;
       var sub = ui.mfilter === 'inscrits' ? (m._di !== '9999' ? 'Inscrit le ' + C.frDate(m._di) : 'Inscrit') + ' · versé ' + X(tot[m.id] || 0) : 'Versé sur l\'exercice : ' + X(tot[m.id] || 0);
       // Fonction et inscription sous le nom, pour laisser au nom toute la largeur
-      var tg = (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '');
+      var tg = (C.fonctionDe(S, e, m.id) ? '<span class="tag">' + E(C.fonctionDe(S, e, m.id)) + '</span>' : '') + (ins && ui.mfilter !== 'inscrits' ? '<span class="tag">Inscrit</span>' : '') + (m.exempt ? '<span class="tag">Non assujetti</span>' : '');
       return '<button class="row" data-act="open-m" data-id="' + m.id + '"><span class="num">' + x.n + '</span><span class="row-main"><span class="t">' + E(m.nom) + '</span><span class="s">' + sub + '</span>' + (tg ? '<span class="tags">' + tg + '</span>' : '') + '</span></button>';
     }).join('') + '</div>';
   }
@@ -818,6 +818,8 @@ nav button.on { color: var(--accent); }
       '<div class="grid2"><label>Téléphone<input id="m-tel" inputmode="tel" value="' + E(m.tel || '') + '"></label>' + segCtl('m-ins', ins ? 'oui' : 'non', [['oui', 'Oui'], ['non', 'Non']], 'Inscrit ' + E(e.libelle.replace(' (exemple)', ''))) + '</div>' +
       (m.tel && !C.telWa(m.tel) ? '<p class="note">Numéro incomplet : il faut 9 chiffres, par exemple 6 90 12 34 56. Les relances ne pourront pas lui être envoyées.</p>' : '') +
       segCtl('m-wa', m.sansWa ? 'non' : 'oui', [['oui', 'WhatsApp'], ['non', 'SMS (pas de WhatsApp)']], 'Relances par') +
+      segCtl('m-ex', m.exempt ? 'non' : 'oui', [['oui', 'Assujetti'], ['non', 'Non assujetti']], 'Contributions') +
+      '<p class="muted">« Non assujetti », pour le pasteur par exemple : jamais relancé, pas de part du gâteau, rien « à verser » sur son relevé. Ses dons éventuels restent enregistrés.</p>' +
       '<div class="fld"><span class="fl">Anniversaire</span><div class="grid2"><select id="m-aj" aria-label="Jour"><option value="">Jour</option>' +
       Array.apply(null, Array(31)).map(function (x, i) { var d = C.pad(i + 1); return '<option value="' + d + '"' + (m.anniv && m.anniv.slice(3) === d ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') +
       '</select><select id="m-am" aria-label="Mois"><option value="">Mois</option>' +
@@ -879,7 +881,7 @@ nav button.on { color: var(--accent); }
         if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
         if (C.dateAttendue(r)) right += '<span class="pill due">Date à préciser</span>';
         else if (b) { var p = Math.round(tt.R / b * 100); right = '<span class="amt">' + p + ' %</span><span class="s">de ' + E(C.num(b)) + '</span>'; }
-        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) : '') + '</span>' +
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) + (r.type !== 'affecte' ? ' · reste ' + E(C.num(tt.R - tt.D)) : '') : '') + '</span>' +
           (b && r.type !== 'affecte' ? '<span class="bar"><i style="width:' + Math.min(100, Math.round(tt.R / b * 100)) + '%"></i></span>' : '') + '</span><span class="right">' + right + '</span></button>';
       }).join('') + '</div>';
     });
@@ -1012,6 +1014,14 @@ nav button.on { color: var(--accent); }
     if (C.dateAttendue(r)) h += '<div class="note">Date de l\'événement à préciser dans « Modifier la rubrique ».</div>';
     if (evs.length && !r.vente) h += '<p class="muted">' + (evs.length > 1 ? 'Échéances : ' : 'Événement le ') + evs.map(function (x) { return '<b>' + C.frDate(x.date) + '</b>' + (x.lib ? ' (' + E(x.lib) + ')' : ''); }).join(', ') + (r.delai ? ' · délai de contribution le ' + C.frDate(r.delai) : '') + '</p>';
     var lib = r.periode === 'duree' ? 'de la campagne' : E(e.libelle);
+    if (!r.vente && !r.divers) {
+      var bl = C.bilanRubrique(S, r);
+      if (bl.R || bl.D || bl.report) h += '<div class="card"><h3>Bilan ' + lib + '</h3>' +
+        (bl.report ? '<div class="kv"><span>Report des exercices précédents</span><span class="amt">' + X(bl.report) + '</span></div>' : '') +
+        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div><div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
+        '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Reste') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
+        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p></div>';
+    }
     if (r.vente) h += venteBloc(r);
     else {
       h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], '', 'sm') + '</div>';
@@ -2084,7 +2094,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       var e = ex(), mm = id ? C.membre(S, id) : createMembre(nom);
       var aj = v('#m-aj'), am = v('#m-am');
       if (!!aj !== !!am) { toast('Pour l\'anniversaire, choisissez le jour et le mois, ou aucun des deux.'); manque(f.querySelector(aj ? '#m-am' : '#m-aj')); return; }
-      mm.nom = nom; mm.tel = v('#m-tel').trim(); if (v('#m-wa') === 'non') mm.sansWa = true; else delete mm.sansWa;
+      mm.nom = nom; mm.tel = v('#m-tel').trim(); if (v('#m-wa') === 'non') mm.sansWa = true; else delete mm.sansWa; if (v('#m-ex') === 'non') mm.exempt = true; else delete mm.exempt;
       if (aj) mm.anniv = am + '-' + aj; else delete mm.anniv;
       if (mm.tel && !C.telWa(mm.tel)) setTimeout(function () { toast('Fiche enregistrée, mais le numéro est incomplet : 9 chiffres attendus.'); }, 50);
       mm.inscrits = (mm.inscrits || []).filter(function (x) { return x !== e.id; });

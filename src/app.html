@@ -1046,6 +1046,11 @@ nav button.on { color: var(--accent); }
     h += '<div class="card"><h2>Contributions d\'une rubrique</h2><p class="muted">' + (natureOf(ui.etat.rub) === 'etat' ? 'État à date : chaque contributeur avec ce qu\'il a versé depuis le début de l\'exercice.' : 'Chaque contributeur avec son montant. Liste provisoire pendant la collecte, liste définitive à la clôture.') + '</p>' +
       pickBtn('etatRub') + listeCtrls(ui.etat.rub) +
       segCtl('e-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], 'Classement') + docBar('etat', 'sel') + waBtn('sel') + '</div>';
+    var gd = ui.etat.gdate || C.today(), ses = C.seancesSorted(S).slice().reverse();
+    h += '<div class="card"><h2>État général des contributions</h2><p class="muted">Tous les adhérents et toutes les rubriques dans un seul tableau, à une date : à envoyer au groupe après une mensuelle.</p>' +
+      '<label>Situation au<select id="eg-date"><option value="' + C.today() + '"' + (gd === C.today() ? ' selected' : '') + '>Aujourd\'hui, ' + C.frDate(C.today()) + '</option>' +
+      ses.map(function (x) { return '<option value="' + x.date + '"' + (gd === x.date && gd !== C.today() ? ' selected' : '') + '>' + E(C.ordinal ? C.ordinal(x.numero) + ' mensuelle, ' : 'Mensuelle, ') + C.frDate(x.date) + '</option>'; }).join('') + '</select></label>' +
+      docBar('general', '') + '<button class="btn sm wide" data-act="wa" data-kind="general">Copier le texte pour WhatsApp</button></div>';
     h += '<div class="card"><h2>Relevé d\'un adhérent</h2><p class="muted">Tout ce qu\'il a versé sur l\'exercice, rubrique par rubrique.</p>' + pickField('e-mem', 'mem', ui.etat.membre) + docBar('releve', 'sel') + '</div>';
     h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, reste dû à la paroisse, mouvements et signatures.</p>' +
       '<label>Trésorier entrant (facultatif)<input id="p-ent" value="' + E(ui.etat.entrant || '') + '" autocomplete="off" placeholder="Nom du successeur"></label>' + docBar('passation', '') + '</div>';
@@ -1561,6 +1566,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (kind === 'etat') { var rid = id === 'sel' ? ui.etat.rub : id; return C.etatRubrique(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) }); }
     if (kind === 'releve') return C.releveMembre(S, id === 'sel' ? ui.etat.membre : id);
     if (kind === 'passation') return C.passation(S, { entrant: ui.etat.entrant || '' });
+    if (kind === 'general') return C.etatGeneral(S, ui.etat.gdate || C.today());
     if (kind === 'ventes') return C.etatVentes(S, id, { filtre: ui.vFiltre || 'doit' });
     return C.situation(S);
   }
@@ -1782,7 +1788,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'general' ? C.texteGeneral(S, ui.etat.gdate || C.today()) : b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -2004,6 +2010,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'r-se') { syncRapportText(); ui.etat.seance = t.value; render(); }
     else if (t.id === 'e-rub') ui.etat.rub = t.value;
     else if (t.id === 'e-mem') ui.etat.membre = t.value;
+    else if (t.id === 'eg-date') ui.etat.gdate = t.value;
     else if (t.id === 'e-portee') ui.etat.portee = t.value;
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }

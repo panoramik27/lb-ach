@@ -888,6 +888,17 @@ var Core = (function () {
     var l = st.operations.filter(function (o) { return o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && o.date <= (date || today()); });
     return { ops: l, n: l.length, frais: l.reduce(function (a, o) { return a + fraisRetrait(st, o.montant); }, 0) };
   }
+  /* Moment de la saisie d'une opération, lu dans son identifiant (horodaté à la création) ; NaN si inconnu. */
+  function saisieOp(o) { var t = parseInt(String(o.id || '').slice(0, 8), 36); return t > 1.5e12 && t < 4e12 ? t : NaN; }
+  /* Suivi du compte Orange Money depuis le dernier contrôle : votre part ne bouge pas avec les opérations de la chapelle,
+     sauf les frais de retrait non payés par les membres sur les versements saisis depuis. Le solde attendu suit les saisies. */
+  function suiviOM(st, date) {
+    var l = st.controlesOM || [], lo = l[l.length - 1]; if (!lo) return null;
+    var part0 = lo.solde - lo.chapelle - (lo.frais || 0), u = 0;
+    if (lo.at) st.operations.forEach(function (o) { if (o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && saisieOp(o) > lo.at) u += fraisRetrait(st, o.montant); });
+    var ch = soldeMode(st, 'OM', date || today()), fr = fraisRetrait(st, ch), part = part0 - u;
+    return { controle: lo, chapelle: ch, frais: fr, part: part, attendu: part + ch + fr, change: ch !== lo.chapelle || u > 0, sansFrais: u };
+  }
   /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
   function nomTresorier(st) { return (st.config.tresorier || '').trim(); }
   function texteListe(st, rubId, opts) {
@@ -1781,7 +1792,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, tauxFraisOM: tauxFraisOM, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, tauxFraisOM: tauxFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1803,7 +1814,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261202-96db28f', VERSION_DATE = '02/12/2026';
+  var VERSION = '20261202-a5da46a', VERSION_DATE = '02/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2065,7 +2076,14 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<p id="ct-e-res" class="muted" aria-live="polite"></p><p id="om-part" class="muted" aria-live="polite"></p>' +
       '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle</button>' +
       (lc ? '<p class="muted">Dernier contrôle des espèces le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') +
-      (lo ? (function () { var lf = lo.frais || 0, rest = lo.solde - lo.chapelle - lf; return '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : 'il manquait ' + X(-rest)) + '.</p>'; })() : '') +
+      (lo ? (function () {
+        var lf = lo.frais || 0, rest = lo.solde - lo.chapelle - lf, su = C.suiviOM(S);
+        var h2 = '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : 'il manquait ' + X(-rest)) + '.</p>';
+        if (su && su.change) h2 += '<div class="card" style="margin:8px 0 0"><div class="kv"><span>Part de la chapelle aujourd\'hui</span><span class="amt">' + X(su.chapelle) + '</span></div>' +
+          '<div class="kv"><span>Frais pour la retirer ≈</span><span class="amt">' + X(su.frais) + '</span></div><div class="kv"><span>Votre part</span><span class="amt">' + (su.part >= 0 ? X(su.part) : '− ' + X(-su.part)) + '</span></div>' +
+          '<div class="kv strong"><span>Solde attendu sur votre compte</span><span class="amt">' + X(su.attendu) + '</span></div>' +
+          '<p class="muted">Mis à jour avec vos saisies pour la chapelle depuis le contrôle' + (su.sansFrais ? ', dont ' + X(su.sansFrais) + ' de frais non payés par des membres' : '') + '. Valable si vous n\'avez fait aucune opération personnelle ; sinon, retapez le solde affiché.</p></div>';
+        return h2; })() : '') +
       (function () { var sf = C.sansFraisOM(S); return sf.n ? '<p class="muted">Frais de retrait non payés par les membres : ' + sf.n + ' versement' + (sf.n > 1 ? 's' : '') + ', ≈ ' + X(sf.frais) + '. Ils sont signalés dans le détail « Sur Orange Money ».</p>' : ''; })() + '</div>';
     if (ar.length) {
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
@@ -3330,7 +3348,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (vO !== null) {
         var pc = C.soldeMode(S, 'OM', C.today()), pf = C.fraisRetrait(S, pc);
-        S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), solde: vO, chapelle: pc, frais: pf });
+        S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), at: Date.now(), solde: vO, chapelle: pc, frais: pf });
         msgs.push(vO >= pc + pf ? 'votre part Orange Money ' + C.xaf(vO - pc - pf) : 'il manque ' + C.xaf(pc + pf - vO) + ' sur Orange Money');
       }
       commit('Contrôle enregistré : ' + msgs.join(', ')); return;

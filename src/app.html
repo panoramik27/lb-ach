@@ -1991,7 +1991,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'e-portee') ui.etat.portee = t.value;
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }
-    else if (t.id === 'o-pay' || t.id === 'o-sens') { var ow = $('#o-det-wrap'), ofw = $('#o-fr-wrap'); if (ow) ow.hidden = v('#o-pay') !== 'AR'; if (ofw) ofw.hidden = !(v('#o-pay') === 'OM' && v('#o-sens') === 'R'); }
+    else if (t.id === 'o-pay' || t.id === 'o-sens') { var ow = $('#o-det-wrap'), ofw = $('#o-fr-wrap'), opv = ($('#o-pay') || {}).value, osv = ($('#o-sens') || {}).value; if (ow) ow.hidden = opv !== 'AR'; if (ofw) ofw.hidden = !(opv === 'OM' && osv === 'R'); }
     else if (t.id === 'vt-mode' || t.id === 'vp-mode' || t.id === 'rv-mode') { var vw = $('#' + t.id.slice(0, 2) + '-det-wrap'); if (vw) vw.hidden = t.value !== 'AR'; }
     else if (t.id === 'a-type') { var aw = $('#a-ben-wrap'); if (aw) aw.hidden = t.value !== 'affecte'; }
     else if (t.id === 'vf') ui.vFiltre = t.value;

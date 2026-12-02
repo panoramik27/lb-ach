@@ -558,7 +558,14 @@ nav button.on { color: var(--accent); }
       '<p id="ct-e-res" class="muted" aria-live="polite"></p><p id="om-part" class="muted" aria-live="polite"></p>' +
       '<button type="button" class="btn sm" data-act="ct-save">Enregistrer le contrôle</button>' +
       (lc ? '<p class="muted">Dernier contrôle des espèces le ' + C.frDate(lc.date) + ' : ' + (!lc.ecart ? 'conforme' : lc.ecart < 0 ? 'il manquait ' + X(-lc.ecart) : 'excédent de ' + X(lc.ecart)) + '.</p>' : '') +
-      (lo ? (function () { var lf = lo.frais || 0, rest = lo.solde - lo.chapelle - lf; return '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : 'il manquait ' + X(-rest)) + '.</p>'; })() : '') +
+      (lo ? (function () {
+        var lf = lo.frais || 0, rest = lo.solde - lo.chapelle - lf, su = C.suiviOM(S);
+        var h2 = '<p class="muted">Dernier contrôle Orange Money le ' + C.frDate(lo.date) + ' : solde ' + X(lo.solde) + ', part de la chapelle ' + X(lo.chapelle) + (lf ? ', frais de retrait ≈ ' + X(lf) : '') + ', ' + (rest >= 0 ? 'votre part ' + X(rest) : 'il manquait ' + X(-rest)) + '.</p>';
+        if (su && su.change) h2 += '<div class="card" style="margin:8px 0 0"><div class="kv"><span>Part de la chapelle aujourd\'hui</span><span class="amt">' + X(su.chapelle) + '</span></div>' +
+          '<div class="kv"><span>Frais pour la retirer ≈</span><span class="amt">' + X(su.frais) + '</span></div><div class="kv"><span>Votre part</span><span class="amt">' + (su.part >= 0 ? X(su.part) : '− ' + X(-su.part)) + '</span></div>' +
+          '<div class="kv strong"><span>Solde attendu sur votre compte</span><span class="amt">' + X(su.attendu) + '</span></div>' +
+          '<p class="muted">Mis à jour avec vos saisies pour la chapelle depuis le contrôle' + (su.sansFrais ? ', dont ' + X(su.sansFrais) + ' de frais non payés par des membres' : '') + '. Valable si vous n\'avez fait aucune opération personnelle ; sinon, retapez le solde affiché.</p></div>';
+        return h2; })() : '') +
       (function () { var sf = C.sansFraisOM(S); return sf.n ? '<p class="muted">Frais de retrait non payés par les membres : ' + sf.n + ' versement' + (sf.n > 1 ? 's' : '') + ', ≈ ' + X(sf.frais) + '. Ils sont signalés dans le détail « Sur Orange Money ».</p>' : ''; })() + '</div>';
     if (ar.length) {
       h += '<div class="card"><h3>Argent à recevoir</h3><p class="muted">Argent compté dans la caisse, mais pas encore entre vos mains.</p><div class="list compact">' +
@@ -1823,7 +1830,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (vO !== null) {
         var pc = C.soldeMode(S, 'OM', C.today()), pf = C.fraisRetrait(S, pc);
-        S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), solde: vO, chapelle: pc, frais: pf });
+        S.controlesOM = S.controlesOM || []; S.controlesOM.push({ date: C.today(), at: Date.now(), solde: vO, chapelle: pc, frais: pf });
         msgs.push(vO >= pc + pf ? 'votre part Orange Money ' + C.xaf(vO - pc - pf) : 'il manque ' + C.xaf(pc + pf - vO) + ' sur Orange Money');
       }
       commit('Contrôle enregistré : ' + msgs.join(', ')); return;

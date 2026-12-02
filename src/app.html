@@ -321,7 +321,7 @@ nav button.on { color: var(--accent); }
   }
   var ui = { tab: 'point', mode: 'R', rMode: 'un', fe: {}, feFiltre: '', payR: '', payD: '', payL: '', date: C.today(), rubR: null, rubD: '', dLib: '', dMt: '', motifList: [], membreSel: null, sansNom: false, mq: '', amt: '', q: '', mfilter: 'tous',
     sheet: null, confirm: null, fusTarget: '', imp: null, impTxt: '', impDate: C.today(), impRub: null,
-    etat: { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null }, restore: null };
+    etat: { seance: null, rub: null, portee: null, ordre: 'enreg', membre: null }, restore: null };
 
   function $(s) { return document.querySelector(s); }
   var saveWarned = false;
@@ -891,14 +891,14 @@ nav button.on { color: var(--accent); }
       return '<p class="muted">' + ops.length + ' collecte' + (ops.length > 1 ? 's' : '') + ' · total ' + X(tg) + '</p><div class="list">' + ops.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(opRow).join('') + '</div>';
     }
     var by = {}, total = 0;
-    ops.forEach(function (o) {
-      var k = o.membreId || '_anon', g = by[k] = by[k] || { tot: 0, mois: {} }, mk = o.date.slice(0, 7);
+    ops.forEach(function (o, i) {
+      var k = o.membreId || '_anon', g = by[k] = by[k] || { tot: 0, mois: {}, rang: i }, mk = o.date.slice(0, 7);
       g.tot += o.montant; total += o.montant;
       g.mois[mk] = g.mois[mk] || { s: 0, n: 0 }; g.mois[mk].s += o.montant; g.mois[mk].n++;
     });
     function nom(k) { if (k === '_anon') return 'Collecte globale'; var m = C.membre(S, k); return m ? m.nom : 'Adhérent supprimé'; }
     var keys = Object.keys(by).filter(function (k) { return k !== '_anon'; });
-    keys.sort(function (a, b) { return (ui.etat.ordre === 'montant' ? by[b].tot - by[a].tot : 0) || C.byName({ nom: nom(a) }, { nom: nom(b) }); });
+    keys.sort(function (a, b) { return ui.etat.ordre === 'montant' ? (by[b].tot - by[a].tot || by[a].rang - by[b].rang) : ui.etat.ordre === 'alpha' ? C.byName({ nom: nom(a) }, { nom: nom(b) }) : by[a].rang - by[b].rang; });
     if (by._anon) keys.push('_anon');
     var nNom = keys.filter(function (k) { return k !== '_anon'; }).length;
     var h = '<p class="muted">' + nNom + ' contributeur' + (nNom > 1 ? 's' : '') + ' · total ' + X(total) + '. Touchez un nom pour voir le détail mensuelle par mensuelle.</p><div class="list">';
@@ -997,7 +997,7 @@ nav button.on { color: var(--accent); }
     var lib = r.periode === 'duree' ? 'de la campagne' : E(e.libelle);
     if (r.vente) h += venteBloc(r);
     else {
-      h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['alpha', 'A à Z'], ['montant', 'Par montant']], '', 'sm') + '</div>';
+      h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], '', 'sm') + '</div>';
       h += contributeurs(r);
       h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
       if (r.collecte !== 'globale' && r.ouverte !== false && !r.divers && !r.anniv) h += relanceBloc(r);
@@ -1028,7 +1028,7 @@ nav button.on { color: var(--accent); }
     h += '</div>';
     h += '<div class="card"><h2>Contributions d\'une rubrique</h2><p class="muted">' + (natureOf(ui.etat.rub) === 'etat' ? 'État à date : chaque contributeur avec ce qu\'il a versé depuis le début de l\'exercice.' : 'Chaque contributeur avec son montant. Liste provisoire pendant la collecte, liste définitive à la clôture.') + '</p>' +
       pickBtn('etatRub') + listeCtrls(ui.etat.rub) +
-      segCtl('e-ordre', ui.etat.ordre, [['alpha', 'Ordre alphabétique'], ['montant', 'Par montant']]) + docBar('etat', 'sel') + waBtn('sel') + '</div>';
+      segCtl('e-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], 'Classement') + docBar('etat', 'sel') + waBtn('sel') + '</div>';
     h += '<div class="card"><h2>Relevé d\'un adhérent</h2><p class="muted">Tout ce qu\'il a versé sur l\'exercice, rubrique par rubrique.</p>' + pickField('e-mem', 'mem', ui.etat.membre) + docBar('releve', 'sel') + '</div>';
     h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, reste dû à la paroisse, mouvements et signatures.</p>' +
       '<label>Trésorier entrant (facultatif)<input id="p-ent" value="' + E(ui.etat.entrant || '') + '" autocomplete="off" placeholder="Nom du successeur"></label>' + docBar('passation', '') + '</div>';
@@ -1851,7 +1851,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       delete rs.demo; delete rs.demoV; rs.operations.forEach(function (o) { delete o.demo; });
       S = C.migrate(rs); C.majLots(S);
       ui.restore = null; ui.sheet = null; ui.lotId = null; ui.rubR = null; ui.rubD = ''; ui.membreSel = null; ui.imp = null; ui.fe = {}; ui.date = C.today(); ui.impDate = C.today();
-      ui.etat = { seance: null, rub: null, portee: null, ordre: 'alpha', membre: null };
+      ui.etat = { seance: null, rub: null, portee: null, ordre: 'enreg', membre: null };
       commit(propre ? 'Adhérents, rubriques et bureau repris. Renseignez le solde de départ.' : 'Sauvegarde restaurée.'); return;
     }
     if (a === 'maj') {

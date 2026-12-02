@@ -506,13 +506,14 @@ var Core = (function () {
     var r = rub(st, rubId), date = opts.date || today(), ex = exCourant(st);
     var tout = opts.portee === 'tout', from = tout ? st.config.dateInitial : ex.debut;
     var ops = opsPeriode(st, from, date, false).filter(function (o) { return o.rubriqueId === r.id; });
-    var parM = {}, anon = 0, totR = 0, totD = 0, dep = [];
-    ops.forEach(function (o) {
-      if (o.sens === 'R') { totR += o.montant; if (o.membreId) parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; else anon += o.montant; }
+    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [];
+    ops.forEach(function (o, i) {
+      if (o.sens === 'R') { totR += o.montant; if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; } else anon += o.montant; }
       else if (o.sens === 'D') { totD += o.montant; dep.push(o); }
     });
-    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id] }; });
-    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || byName(a, b); } : byName);
+    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id] }; });
+    // Par défaut, dans l'ordre où les contributions ont été enregistrées (premier versement de chacun)
+    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang; });
     var init = (tout && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
     var nature = r.liste === 'etat' ? 'etat' : (opts.nature === 'provisoire' || opts.nature === 'definitive' ? opts.nature : (r.ouverte === false ? 'definitive' : 'provisoire'));
     return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
@@ -566,7 +567,7 @@ var Core = (function () {
       (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
   }
   /* Un seul nom du trésorier, tel qu'il est saisi dans Réglages, pour les documents comme pour les messages. */
-  function signature(st) { return (st.config.tresorier || '').trim(); }
+  function nomTresorier(st) { return (st.config.tresorier || '').trim(); }
   function texteListe(st, rubId, opts) {
     var d = dataRubrique(st, rubId, opts), out = [];
     out.push('*' + LTIT[d.nature] + '*');
@@ -588,7 +589,7 @@ var Core = (function () {
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
     out.push('Le Trésorier');
-    out.push(signature(st));
+    out.push(nomTresorier(st));
     return out.join('\n');
   }
 
@@ -647,7 +648,7 @@ var Core = (function () {
       out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste));
       if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('Reste à reverser : ' + xaf(d.tv.paye - d.rev)); }
     }
-    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
+    out.push(''); out.push('Le Trésorier'); out.push(nomTresorier(st));
     return out.join('\n');
   }
 
@@ -754,7 +755,7 @@ var Core = (function () {
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
     l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms));
-    l.push('Le Trésorier, ' + signature(st));
+    l.push('Le Trésorier, ' + nomTresorier(st));
     var t = l.join('\n');
     return sms ? gsm7(t) : t;
   }
@@ -774,7 +775,7 @@ var Core = (function () {
     } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
     if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
     out.push('Merci à tous ceux qui ont déjà contribué.');
-    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
+    out.push(''); out.push('Le Trésorier'); out.push(nomTresorier(st));
     return out.join('\n');
   }
 
@@ -1171,7 +1172,7 @@ var Core = (function () {
       'Lors de la ' + libPeriode(gm.p) + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
       x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau. Il reste ' + xaf(gm.part - x.verse) + '.'
         : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
-      ligneVersement(st, g, sms), 'Le Trésorier, ' + signature(st)];
+      ligneVersement(st, g, sms), 'Le Trésorier, ' + nomTresorier(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
   /* ---------- Vœux du Bureau le jour de l'anniversaire ---------- */
@@ -1183,7 +1184,7 @@ var Core = (function () {
     var t = [g('Joyeux anniversaire, ' + (pres ? 'Président' : 'membre ' + m.nom) + ' !'),
       'En ce jour, le Bureau de l\'ACH de la ' + st.config.chapelle + ' vous adresse ses vœux les plus fraternels.',
       'Que le Seigneur vous bénisse, vous garde et vous accorde une nouvelle année de santé, de paix et de joie.',
-      'Pour le Bureau,', 'Le Trésorier, ' + signature(st)].join('\n');
+      'Pour le Bureau,', 'Le Trésorier, ' + nomTresorier(st)].join('\n');
     return sms ? gsm7(t) : t;
   }
   /* Agenda : un rappel chaque année à 8 h le jour de l'anniversaire de chaque membre qui a une date. */
@@ -1208,7 +1209,7 @@ var Core = (function () {
       if (ra && ra.part) out.push('', 'Participation au gâteau : *' + xaf(ra.part) + '* par membre' + (ra.fetesCotisent ? '' : ' (les membres fêtés ne cotisent pas)') + '.');
       out.push(''); out.push('Joyeux anniversaire à chacun !');
     }
-    out.push(''); out.push('Le Trésorier'); out.push(signature(st));
+    out.push(''); out.push('Le Trésorier'); out.push(nomTresorier(st));
     return out.join('\n');
   }
 
@@ -1458,7 +1459,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, signature: signature, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

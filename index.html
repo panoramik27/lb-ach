@@ -397,7 +397,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 21, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 22, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -619,6 +619,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 22 : un versement Orange Money « frais non payés » crédite le membre du montant net (frais de retrait déduits)
+    if ((st.depV || 0) < 22) st.operations.forEach(function (o) { if (o.sansFrais && o.sens === 'R' && o.mode === 'OM' && !o.brut) deduireFrais(st, o, o.montant); });
     // 21 : frais de retrait Orange Money = 1,2 % + 4 F (l'ancien réglage à 1,24 % était une approximation)
     if ((st.depV || 0) < 21 && (st.config.fraisOM === 1.24 || st.config.fraisOM === '1.24')) { st.config.fraisOM = 1.2; st.config.fraisOMFixe = 4; }
     // 20 : une rubrique datée (délai ou événement) sort une liste provisoire puis définitive, jamais un « état à date »
@@ -887,6 +889,10 @@ var Core = (function () {
   function tauxFraisOM(st) { var t = st.config.fraisOM; return t === undefined || t === null || t === '' || isNaN(+t) ? 1.2 : +t; }
   function fixeFraisOM(st) { var f = st.config.fraisOMFixe; return f === undefined || f === null || f === '' || isNaN(+f) ? 4 : +f; }
   function fraisRetrait(st, montant) { return montant > 0 ? Math.round(montant * tauxFraisOM(st) / 100 + fixeFraisOM(st)) : 0; }
+  /* Versement reçu par Orange Money sans les frais de retrait : le membre est crédité du montant reçu moins ces frais
+     (10 000 reçus, 124 de frais, 9 876 crédités). Les frais retenus restent sur le compte pour payer le retrait. */
+  function deduireFrais(st, o, brut) { var f = fraisRetrait(st, brut); o.brut = brut; o.fraisRetenus = f; o.montant = Math.max(0, brut - f); delete o.sansFrais; return o; }
+  function sansDeduction(o) { if (o.brut) o.montant = o.brut; delete o.brut; delete o.fraisRetenus; delete o.sansFrais; return o; }
   /* Versements reçus par Orange Money pour lesquels le membre n'a pas ajouté les frais de retrait. */
   function sansFraisOM(st, date) {
     var l = st.operations.filter(function (o) { return o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && o.date <= (date || today()); });
@@ -1854,7 +1860,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1876,7 +1882,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261203-db4cfe3', VERSION_DATE = '03/12/2026';
+  var VERSION = '20261203-d1e1526', VERSION_DATE = '03/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2050,7 +2056,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       [['E', dep ? 'Mes espèces' : 'Espèces'], ['OM', 'Orange Money'], ['AR', dep ? 'Argent à recevoir' : 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
     if (v === 'OM' && !dep) {
       var fv = ui['frais_' + f] || 'inclus';
-      h += '<div class="fld"><span class="fl">Frais de retrait</span><div class="seg2" role="group" aria-label="Frais de retrait">' + [['inclus', 'Inclus par le membre'], ['non', 'Non payés']].map(function (o) { return '<button type="button" class="' + (fv === o[0] ? 'on' : '') + '" data-act="set-frais" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      h += '<div class="fld"><span class="fl">Frais de retrait</span><div class="seg2" role="group" aria-label="Frais de retrait">' + [['inclus', 'Inclus par le membre'], ['non', 'Non payés : à déduire']].map(function (o) { return '<button type="button" class="' + (fv === o[0] ? 'on' : '') + '" data-act="set-frais" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      if (fv === 'non') h += '<p class="muted">Tapez le montant reçu sur Orange Money : le membre sera crédité de ce montant moins les frais de retrait (' + X(10000) + ' reçus, ' + X(C.fraisRetrait(S, 10000)) + ' de frais : ' + X(10000 - C.fraisRetrait(S, 10000)) + ' crédités).</p>';
     }
     if (v === 'AR') {
       var dv = ui['det_' + f] || '';
@@ -2072,7 +2079,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     return true;
   }
   function payFields(f) { var l = lotCtx(), v = ui[f] || (l ? l.mode : 'E'); return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
-  function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; if (o.sens === 'R' && p.mode === 'OM' && f !== 'payD' && ui['frais_' + f] === 'non') o.sansFrais = true; return o; }
+  function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; if (o.sens === 'R' && p.mode === 'OM' && f !== 'payD' && ui['frais_' + f] === 'non' && o.montant > 0) C.deduireFrais(S, o, o.montant); return o; }
   function opRow(o, vue) {
     if (o.sens === 'T') {
       var tl = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
@@ -2083,9 +2090,9 @@ if (typeof module !== 'undefined') module.exports = Core;
     var r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null;
     var who = m ? m.nom : (o.libelle || (o.sens === 'R' ? 'Collecte globale' : (r ? (r.libDepense || r.nom) : 'Dépense')));
     // Fiche d'un adhérent : son nom est déjà en titre, la ligne porte la rubrique
-    if (vue === 'rub') return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(r ? r.nom : '?') + '</span><span class="s">' + C.frDate(o.date) + (o.mode === 'OM' ? ' · Orange Money' + (o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+    if (vue === 'rub') return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(r ? r.nom : '?') + '</span><span class="s">' + C.frDate(o.date) + (o.mode === 'OM' ? ' · Orange Money' + (o.brut ? ', ' + C.num(o.brut) + ' reçus, frais de retrait déduits' : o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
       '<span class="amt in">+&nbsp;' + E(C.num(o.montant)) + '</span></button>';
-    return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' + (o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+    return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' + (o.brut ? ', ' + C.num(o.brut) + ' reçus, frais déduits' : o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
       '<span class="amt ' + (o.sens === 'R' ? 'in' : 'out') + '">' + (o.sens === 'R' ? '+' : '−') + '&nbsp;' + E(C.num(o.montant)) + '</span></button>';
   }
 
@@ -2990,9 +2997,9 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<form class="form card" data-form="Op" data-id="' + id + '"><label>Date<input type="date" id="o-date" value="' + o.date + '"></label>' + segCtl('o-sens', o.sens, [['R', 'Encaissement'], ['D', 'Dépense']], 'Sens') +
       pickField('o-rub', 'impAll', o.rubriqueId || '', null, '', 'Rubrique ou imputation') +
       pickField('o-mem', 'memNone', o.membreId || '', null, '', 'Adhérent') +
-      '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>Montant (XAF)<input id="o-mt" inputmode="numeric" value="' + o.montant + '"></label>' +
+      '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>' + (o.brut ? 'Montant reçu (XAF)' : 'Montant (XAF)') + '<input id="o-mt" inputmode="numeric" value="' + (o.brut || o.montant) + '"></label>' + (o.brut ? '<p class="muted">Crédité au membre : ' + X(o.montant) + ' (frais de retrait déduits : ' + X(o.fraisRetenus || 0) + ').</p>' : '') +
       segCtl('o-pay', o.mode === 'OM' || o.mode === 'AR' ? o.mode : 'E', [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']], 'Où est l\'argent') +
-      '<div id="o-fr-wrap"' + (o.mode === 'OM' && o.sens === 'R' ? '' : ' hidden') + '>' + segCtl('o-fr', o.sansFrais ? 'non' : 'inclus', [['inclus', 'Inclus par le membre'], ['non', 'Non payés']], 'Frais de retrait') + '</div>' +
+      '<div id="o-fr-wrap"' + (o.mode === 'OM' && o.sens === 'R' ? '' : ' hidden') + '>' + segCtl('o-fr', o.sansFrais || o.brut ? 'non' : 'inclus', [['inclus', 'Inclus par le membre'], ['non', 'Non payés : à déduire']], 'Frais de retrait') + '</div>' +
       '<div id="o-det-wrap" class="fld"' + (o.mode === 'AR' ? '' : ' hidden') + '><label>Argent détenu par<input id="o-det" value="' + E(o.det || '') + '" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-o-det">' + nameSugg('o-det', o.det || '') + '</div></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button><button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer l\'opération') + '</button></form>';
   }
@@ -3768,7 +3775,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (cov && ui.confirm !== 'opsave:' + id) { ui.confirm = 'opsave:' + id; var sb = f.querySelector('button[type="submit"]'); if (sb) sb.textContent = 'Confirmer la modification'; toast('Le rapport de la ' + C.ordinal(cov.numero) + ' mensuelle sera modifié. Touchez à nouveau pour confirmer.'); return; }
       op.date = od; op.sens = v('#o-sens'); op.rubriqueId = v('#o-rub') || null; op.membreId = v('#o-sens') === 'D' ? null : (v('#o-mem') || null); op.libelle = v('#o-lib').trim(); op.montant = om; op.mode = opay;
       if (opay === 'AR') op.det = odet; else delete op.det;
-      if (op.sens === 'R' && opay === 'OM' && v('#o-fr') === 'non') op.sansFrais = true; else delete op.sansFrais;
+      if (op.sens === 'R' && opay === 'OM' && v('#o-fr') === 'non') C.deduireFrais(S, op, om); else { C.sansDeduction(op); op.montant = om; }
       markInscription(op); closeSheet(); commit('Opération modifiée'); return;
     }
     if (k === 'Se') {

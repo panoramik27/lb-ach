@@ -384,7 +384,7 @@ nav button.on { color: var(--accent); }
       title = k === 'imp' ? 'Imputer la dépense à' : 'Rubrique ou imputation';
       groups.push({ titre: '', one: true, items: [['', 'Fonctionnement (besoins courants)']] });
       var s2 = k === 'imp' ? open : all, lf = function (r) { return r.libDepense || r.nom; };
-      rg('Rubriques de la chapelle', s2.filter(ch), k === 'imp' ? lf : null); rg('Fonds affectés', s2.filter(af)); rg('Articles en vente', s2.filter(av)); if (k === 'impAll') rg('Clôturées', all.filter(cl));
+      rg('Rubriques de la chapelle', s2.filter(ch), k === 'imp' ? lf : null); rg('Fonds affectés', s2.filter(af)); rg('Articles en vente', s2.filter(av)); rg(k === 'impAll' ? 'Clôturées' : 'Clôturées récemment', all.filter(function (r) { return cl(r) && (k === 'impAll' || clotRecente(r, ex())); }));
     }
     else if (k === 'seance') { title = 'Choisir la mensuelle'; groups.push({ titre: '', one: true, items: C.seancesSorted(S).slice().reverse().map(function (s) { return [s.id, C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date)]; }) }); }
     else {
@@ -1033,7 +1033,8 @@ nav button.on { color: var(--accent); }
     var nOps = S.operations.filter(function (o) { return o.rubriqueId === id; }).length + (S.ventes || []).filter(function (x) { return x.rubriqueId === id; }).length, sold = r.type === 'affecte' ? C.soldeRubrique(S, r, '9999-12-31') : 0;
     if (r.ouverte !== false) {
       h += '<div class="card"><h3>Clôture</h3><p class="muted">' + (r.vente ? 'Quand la vente est terminée et que tout est encaissé, clôturez l\'article : il disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.' : 'Quand la collecte est terminée et la liste définitive envoyée, clôturez la rubrique : elle disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.') + '</p>' +
-        (sold ? '<p class="note">Le solde de ce fonds est encore de ' + X(sold) + '. Enregistrez d\'abord la remise de l\'enveloppe : une dépense imputée à cette rubrique.</p>' : '') +
+        (sold ? '<p class="note">Le solde de ce fonds est encore de ' + X(sold) + '. Enregistrez d\'abord la remise de l\'enveloppe : une dépense imputée à cette rubrique.</p>'
+          : (function () { if (r.vente || r.divers || r.type === 'affecte') return ''; var bc = C.bilanRubrique(S, r); return bc.reste > 0 ? '<p class="note">Il reste ' + X(bc.reste) + ' sur cette rubrique. Si cet argent doit être remis (enveloppe d\'un mariage, d\'un deuil…), enregistrez d\'abord la remise : une dépense imputée à cette rubrique.</p>' : ''; })()) +
         '<button type="button" class="btn sm" data-act="clot-r" data-id="' + id + '">' + (ui.confirm === 'clot:' + id ? 'Confirmer la clôture' : r.vente ? 'Clôturer l\'article' : 'Clôturer la rubrique') + '</button></div>';
     } else h += '<div class="card"><p class="muted">Rubrique clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '.</p><button type="button" class="btn sm" data-act="rouv-r" data-id="' + id + '">Rouvrir la rubrique</button></div>';
     if (!nOps) h += '<button type="button" class="btn sm danger" data-act="del-r" data-id="' + id + '">' + (ui.confirm === 'delr:' + id ? 'Confirmer la suppression' : 'Supprimer ' + (r.vente ? 'cet article' : 'cette rubrique') + ', qui n\'a aucune opération') + '</button>';

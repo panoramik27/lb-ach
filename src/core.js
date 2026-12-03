@@ -85,7 +85,7 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 21, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 22, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
@@ -307,6 +307,8 @@ var Core = (function () {
     if ((st.depV || 0) < 12) ordreImportance(st);
     // 14 : « Divers » devient une ligne du budget ; Amendes et Offrandes en font partie, la rubrique Divers vide disparaît
     st.budgetsDivers = st.budgetsDivers || {};
+    // 22 : un versement Orange Money « frais non payés » crédite le membre du montant net (frais de retrait déduits)
+    if ((st.depV || 0) < 22) st.operations.forEach(function (o) { if (o.sansFrais && o.sens === 'R' && o.mode === 'OM' && !o.brut) deduireFrais(st, o, o.montant); });
     // 21 : frais de retrait Orange Money = 1,2 % + 4 F (l'ancien réglage à 1,24 % était une approximation)
     if ((st.depV || 0) < 21 && (st.config.fraisOM === 1.24 || st.config.fraisOM === '1.24')) { st.config.fraisOM = 1.2; st.config.fraisOMFixe = 4; }
     // 20 : une rubrique datée (délai ou événement) sort une liste provisoire puis définitive, jamais un « état à date »
@@ -575,6 +577,10 @@ var Core = (function () {
   function tauxFraisOM(st) { var t = st.config.fraisOM; return t === undefined || t === null || t === '' || isNaN(+t) ? 1.2 : +t; }
   function fixeFraisOM(st) { var f = st.config.fraisOMFixe; return f === undefined || f === null || f === '' || isNaN(+f) ? 4 : +f; }
   function fraisRetrait(st, montant) { return montant > 0 ? Math.round(montant * tauxFraisOM(st) / 100 + fixeFraisOM(st)) : 0; }
+  /* Versement reçu par Orange Money sans les frais de retrait : le membre est crédité du montant reçu moins ces frais
+     (10 000 reçus, 124 de frais, 9 876 crédités). Les frais retenus restent sur le compte pour payer le retrait. */
+  function deduireFrais(st, o, brut) { var f = fraisRetrait(st, brut); o.brut = brut; o.fraisRetenus = f; o.montant = Math.max(0, brut - f); delete o.sansFrais; return o; }
+  function sansDeduction(o) { if (o.brut) o.montant = o.brut; delete o.brut; delete o.fraisRetenus; delete o.sansFrais; return o; }
   /* Versements reçus par Orange Money pour lesquels le membre n'a pas ajouté les frais de retrait. */
   function sansFraisOM(st, date) {
     var l = st.operations.filter(function (o) { return o.sens === 'R' && o.mode === 'OM' && o.sansFrais && valid(st, o) && o.date <= (date || today()); });
@@ -1542,7 +1548,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

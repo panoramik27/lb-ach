@@ -470,7 +470,8 @@ nav button.on { color: var(--accent); }
       [['E', dep ? 'Mes espèces' : 'Espèces'], ['OM', 'Orange Money'], ['AR', dep ? 'Argent à recevoir' : 'À recevoir']].map(function (o) { return '<button type="button" class="' + (v === o[0] ? 'on' : '') + '" data-act="set-pay" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
     if (v === 'OM' && !dep) {
       var fv = ui['frais_' + f] || 'inclus';
-      h += '<div class="fld"><span class="fl">Frais de retrait</span><div class="seg2" role="group" aria-label="Frais de retrait">' + [['inclus', 'Inclus par le membre'], ['non', 'Non payés']].map(function (o) { return '<button type="button" class="' + (fv === o[0] ? 'on' : '') + '" data-act="set-frais" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      h += '<div class="fld"><span class="fl">Frais de retrait</span><div class="seg2" role="group" aria-label="Frais de retrait">' + [['inclus', 'Inclus par le membre'], ['non', 'Non payés : à déduire']].map(function (o) { return '<button type="button" class="' + (fv === o[0] ? 'on' : '') + '" data-act="set-frais" data-f="' + f + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      if (fv === 'non') h += '<p class="muted">Tapez le montant reçu sur Orange Money : le membre sera crédité de ce montant moins les frais de retrait (' + X(10000) + ' reçus, ' + X(C.fraisRetrait(S, 10000)) + ' de frais : ' + X(10000 - C.fraisRetrait(S, 10000)) + ' crédités).</p>';
     }
     if (v === 'AR') {
       var dv = ui['det_' + f] || '';
@@ -492,7 +493,7 @@ nav button.on { color: var(--accent); }
     return true;
   }
   function payFields(f) { var l = lotCtx(), v = ui[f] || (l ? l.mode : 'E'); return v === 'AR' ? { mode: 'AR', det: (ui['det_' + f] || '').trim() } : { mode: v }; }
-  function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; if (o.sens === 'R' && p.mode === 'OM' && f !== 'payD' && ui['frais_' + f] === 'non') o.sansFrais = true; return o; }
+  function withPay(o, f) { var p = payFields(f); o.mode = p.mode; if (p.det) o.det = p.det; if (o.sens === 'R' && p.mode === 'OM' && f !== 'payD' && ui['frais_' + f] === 'non' && o.montant > 0) C.deduireFrais(S, o, o.montant); return o; }
   function opRow(o, vue) {
     if (o.sens === 'T') {
       var tl = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
@@ -503,9 +504,9 @@ nav button.on { color: var(--accent); }
     var r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null;
     var who = m ? m.nom : (o.libelle || (o.sens === 'R' ? 'Collecte globale' : (r ? (r.libDepense || r.nom) : 'Dépense')));
     // Fiche d'un adhérent : son nom est déjà en titre, la ligne porte la rubrique
-    if (vue === 'rub') return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(r ? r.nom : '?') + '</span><span class="s">' + C.frDate(o.date) + (o.mode === 'OM' ? ' · Orange Money' + (o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+    if (vue === 'rub') return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(r ? r.nom : '?') + '</span><span class="s">' + C.frDate(o.date) + (o.mode === 'OM' ? ' · Orange Money' + (o.brut ? ', ' + C.num(o.brut) + ' reçus, frais de retrait déduits' : o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
       '<span class="amt in">+&nbsp;' + E(C.num(o.montant)) + '</span></button>';
-    return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' + (o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
+    return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(who) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + E(r ? r.nom : (o.sens === 'D' ? 'Fonctionnement' : '?')) + (o.mode === 'OM' ? ' · Orange Money' + (o.brut ? ', ' + C.num(o.brut) + ' reçus, frais déduits' : o.sansFrais ? ', frais non payés' : '') : o.mode === 'AR' ? ' · détenu par ' + E(o.det || '?') : '') + '</span></span>' +
       '<span class="amt ' + (o.sens === 'R' ? 'in' : 'out') + '">' + (o.sens === 'R' ? '+' : '−') + '&nbsp;' + E(C.num(o.montant)) + '</span></button>';
   }
 
@@ -1410,9 +1411,9 @@ nav button.on { color: var(--accent); }
       '<form class="form card" data-form="Op" data-id="' + id + '"><label>Date<input type="date" id="o-date" value="' + o.date + '"></label>' + segCtl('o-sens', o.sens, [['R', 'Encaissement'], ['D', 'Dépense']], 'Sens') +
       pickField('o-rub', 'impAll', o.rubriqueId || '', null, '', 'Rubrique ou imputation') +
       pickField('o-mem', 'memNone', o.membreId || '', null, '', 'Adhérent') +
-      '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>Montant (XAF)<input id="o-mt" inputmode="numeric" value="' + o.montant + '"></label>' +
+      '<label>Motif<input id="o-lib" value="' + E(o.libelle || '') + '"></label><label>' + (o.brut ? 'Montant reçu (XAF)' : 'Montant (XAF)') + '<input id="o-mt" inputmode="numeric" value="' + (o.brut || o.montant) + '"></label>' + (o.brut ? '<p class="muted">Crédité au membre : ' + X(o.montant) + ' (frais de retrait déduits : ' + X(o.fraisRetenus || 0) + ').</p>' : '') +
       segCtl('o-pay', o.mode === 'OM' || o.mode === 'AR' ? o.mode : 'E', [['E', 'Espèces'], ['OM', 'Orange Money'], ['AR', 'À recevoir']], 'Où est l\'argent') +
-      '<div id="o-fr-wrap"' + (o.mode === 'OM' && o.sens === 'R' ? '' : ' hidden') + '>' + segCtl('o-fr', o.sansFrais ? 'non' : 'inclus', [['inclus', 'Inclus par le membre'], ['non', 'Non payés']], 'Frais de retrait') + '</div>' +
+      '<div id="o-fr-wrap"' + (o.mode === 'OM' && o.sens === 'R' ? '' : ' hidden') + '>' + segCtl('o-fr', o.sansFrais || o.brut ? 'non' : 'inclus', [['inclus', 'Inclus par le membre'], ['non', 'Non payés : à déduire']], 'Frais de retrait') + '</div>' +
       '<div id="o-det-wrap" class="fld"' + (o.mode === 'AR' ? '' : ' hidden') + '><label>Argent détenu par<input id="o-det" value="' + E(o.det || '') + '" autocomplete="off" placeholder="Nom de la personne"></label><div class="sugg" id="sg-o-det">' + nameSugg('o-det', o.det || '') + '</div></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer</button><button type="button" class="btn danger" data-act="del-op" data-id="' + id + '">' + (ui.confirm === 'op:' + id ? 'Confirmer la suppression' : 'Supprimer l\'opération') + '</button></form>';
   }
@@ -2188,7 +2189,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       if (cov && ui.confirm !== 'opsave:' + id) { ui.confirm = 'opsave:' + id; var sb = f.querySelector('button[type="submit"]'); if (sb) sb.textContent = 'Confirmer la modification'; toast('Le rapport de la ' + C.ordinal(cov.numero) + ' mensuelle sera modifié. Touchez à nouveau pour confirmer.'); return; }
       op.date = od; op.sens = v('#o-sens'); op.rubriqueId = v('#o-rub') || null; op.membreId = v('#o-sens') === 'D' ? null : (v('#o-mem') || null); op.libelle = v('#o-lib').trim(); op.montant = om; op.mode = opay;
       if (opay === 'AR') op.det = odet; else delete op.det;
-      if (op.sens === 'R' && opay === 'OM' && v('#o-fr') === 'non') op.sansFrais = true; else delete op.sansFrais;
+      if (op.sens === 'R' && opay === 'OM' && v('#o-fr') === 'non') C.deduireFrais(S, op, om); else { C.sansDeduction(op); op.montant = om; }
       markInscription(op); closeSheet(); commit('Opération modifiée'); return;
     }
     if (k === 'Se') {

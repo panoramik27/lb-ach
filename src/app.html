@@ -1091,7 +1091,7 @@ nav button.on { color: var(--accent); }
     h += '<form class="card form" data-form="Doc"><h3>Textes des documents</h3><label>Trésorier signataire<input id="c-tr" value="' + E(c.tresorier) + '"></label>' +
       '<p class="muted">Ce nom est repris tel quel dans les rapports, les états et à la fin des messages WhatsApp et SMS.</p>' +
       '<label>Numéro Orange Money pour les versements<input id="c-om" inputmode="tel" value="' + E(C.numeroOM(S) || c.numeroOM || '') + '" placeholder="6XX XX XX XX" autocomplete="off"></label><p class="muted">Indiqué dans les messages de relance. Laisser vide pour ne pas le mettre.</p>' +
-      '<label>Frais de retrait Orange Money (%)<input id="c-frais" inputmode="decimal" value="' + String(C.tauxFraisOM(S)).replace('.', ',') + '" autocomplete="off"></label><p class="muted">Sert à estimer, au contrôle de caisse, les frais pour retirer l\'argent de la chapelle. 1,24 % correspond à 124 F pour 10 000 F.</p>' +
+      '<div class="grid2"><label>Frais de retrait Orange Money (%)<input id="c-frais" inputmode="decimal" value="' + String(C.tauxFraisOM(S)).replace('.', ',') + '" autocomplete="off"></label><label>Plus, par retrait (F)<input id="c-frfixe" inputmode="numeric" value="' + C.fixeFraisOM(S) + '" autocomplete="off"></label></div><p class="muted">Sert à estimer, au contrôle de caisse, les frais pour retirer l\'argent de la chapelle. 1,2 % plus 4 F donnent 124 F pour 10 000 F et 1 204 F pour 100 000 F.</p>' +
       '<label>En-tête (une ligne par niveau, * en début de ligne pour le gras)<textarea id="c-ent" rows="7">' + E(c.entete) + '</textarea></label>' +
       '<label>Verset<textarea id="c-ver" rows="3">' + E(c.verset) + '</textarea></label><label>Référence du verset<input id="c-ref" value="' + E(c.versetRef) + '"></label>' +
       segCtl('c-logo', c.logo || 'deux', [['deux', 'Deux logos'], ['un', 'Un centré'], ['aucun', 'Sans logo']], 'Logo de l\'Église sur les documents') +
@@ -2266,8 +2266,9 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'Doc') {
       var om = v('#c-om').replace(/\D/g, '').replace(/^237(?=\d{9}$)/, ''); if (om && !/^6\d{8}$/.test(om)) { toast('Numéro Orange Money incomplet : 9 chiffres commençant par 6.'); return; }
-      var tf = v('#c-frais').replace(',', '.').trim(); if (tf && (isNaN(+tf) || +tf < 0 || +tf > 10)) { toast('Frais de retrait : un pourcentage entre 0 et 10, par exemple 1,24.'); return; }
-      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; if (tf) c.fraisOM = +tf; else delete c.fraisOM; delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
+      var tf = v('#c-frais').replace(',', '.').trim(), tfx = v('#c-frfixe').trim(); if (tf && (isNaN(+tf) || +tf < 0 || +tf > 10)) { toast('Frais de retrait : un pourcentage entre 0 et 10, par exemple 1,2.'); return; }
+      if (tfx && (isNaN(+tfx) || +tfx < 0 || +tfx > 1000)) { toast('Frais fixes par retrait : un montant en francs, par exemple 4.'); return; }
+      var c = S.config; c.tresorier = v('#c-tr').trim(); if (om) c.numeroOM = om; else delete c.numeroOM; if (tf) c.fraisOM = +tf; else delete c.fraisOM; if (tfx) c.fraisOMFixe = +tfx; else delete c.fraisOMFixe; delete c.signature; c.entete = v('#c-ent'); c.verset = v('#c-ver').trim(); c.versetRef = v('#c-ref').trim(); c.remerciements = v('#c-rem').trim(); c.logo = v('#c-logo') || 'deux';
       commit('Textes enregistrés'); return;
     }
   });

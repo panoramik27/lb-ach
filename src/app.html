@@ -1019,9 +1019,13 @@ nav button.on { color: var(--accent); }
       var bl = C.bilanRubrique(S, r);
       if (bl.R || bl.D || bl.report) h += '<div class="card"><h3>Bilan ' + lib + '</h3>' +
         (bl.report ? '<div class="kv"><span>Report des exercices précédents</span><span class="amt">' + X(bl.report) + '</span></div>' : '') +
-        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div><div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
+        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div>' +
+        (function () { var dr = C.dataRubrique(S, r.id, r.periode === 'duree' ? { portee: 'tout' } : {}); return dr.parMode ? '<p class="muted" style="margin:0 0 4px">dont ' + E(C.modesTexte(dr.tm)) + '</p>' : ''; })() +
+        '<div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
         '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Reste') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
-        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p></div>';
+        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p>' +
+        (bl.reste > 0 && !r.anniv && ui.remise !== r.id ? '<button type="button" class="btn sm wide" data-act="remise-open" data-id="' + r.id + '">Préparer la remise</button>' : '') + '</div>';
+      if (bl.reste > 0 && !r.anniv && ui.remise === r.id) h += remiseBloc(r);
     }
     if (r.vente) h += venteBloc(r);
     else {
@@ -1280,6 +1284,37 @@ nav button.on { color: var(--accent); }
       var mo = C.pad(i + 1), n = C.annivDuMois(S, mo).length;
       return '<button type="button" class="' + (mo === cur ? 'on' : '') + (n ? '' : ' zero') + '" aria-pressed="' + (mo === cur) + '" data-act="mois" data-for="' + cle + '" data-v="' + mo + '"><b>' + x + '</b><small>' + (n ? n + ' anniv.' : 'aucun') + '</small></button>';
     }).join('') + '</div></div>';
+  }
+  /* Remise de l'argent d'une rubrique : la façon de remettre, le montant exact à envoyer ou à retirer, puis l'enregistrement. */
+  function remiseRes(r) {
+    var m = ui.remiseMode || 'mixte', fa = amountIn((($('#rm-fa') || {}).value) || '') || 0, p = C.prepRemise(S, r, m, fa), h = '';
+    if (p.rien) return '<p class="empty">Rien à remettre : l\'argent encaissé pour cette rubrique a déjà été dépensé.</p>';
+    if (m === 'especes') {
+      h += (p.O ? '<p>1. Retirez <strong>' + X(p.W) + '</strong> de votre Orange Money. Orange prélèvera environ ' + X(p.fraisRetrait) + ' de frais de retrait, déjà couverts par les membres.</p>' : '') +
+        '<p>' + (p.O ? '2. ' : '') + 'Remettez <strong>' + X(p.remis) + '</strong> en espèces au bénéficiaire.</p>';
+    } else if (m === 'mixte') {
+      h += (p.O ? '<p>1. Dans Orange Money, envoyez <strong>' + X(p.S) + '</strong> au bénéficiaire, <strong>sans ajouter les frais de retrait</strong>. Orange ajoutera ' + X(p.t) + ' de frais d\'envoi.</p>' : '') +
+        (p.E ? '<p>' + (p.O ? '2. ' : '') + 'Remettez <strong>' + X(p.E) + '</strong> en espèces.</p>' : '');
+    } else {
+      h += (p.E ? '<p>1. Déposez les <strong>' + X(p.E) + '</strong> d\'espèces sur votre compte Orange Money.</p>' : '') +
+        '<p>' + (p.E ? '2. ' : '') + 'Envoyez <strong>' + X(p.S) + '</strong> au bénéficiaire, <strong>sans ajouter les frais de retrait</strong>. Orange ajoutera ' + X(p.t) + ' de frais d\'envoi.</p>';
+    }
+    if (m !== 'especes' && p.S) h += '<p class="muted">Ce qui sort de votre compte (' + X(p.S + p.t) + ') est exactement l\'argent Orange Money de la collecte, frais de retrait versés par les membres compris. Au retrait, le bénéficiaire touchera environ ' + X(p.netBenef) + (m === 'mixte' && p.E ? ', plus les ' + X(p.E) + ' en espèces' : '') + '. Les frais sont à sa charge.</p>';
+    if (p.AR) h += '<p class="note">' + X(p.AR) + ' sont encore détenus par d\'autres personnes (« À recevoir ») : ils ne sont pas compris. Faites-les remettre d\'abord.</p>';
+    return h;
+  }
+  function remiseBloc(r) {
+    var m = ui.remiseMode || 'mixte', p = C.prepRemise(S, r, m, 0);
+    var h = '<div class="card form" id="remise"><h3>Préparer la remise</h3>' +
+      '<p class="muted">Argent de la collecte à remettre : ' + (p.O ? 'Orange Money ' + X(p.O) + (p.P ? ' (plus ' + X(p.P) + ' de frais de retrait versés par les membres)' : '') : '') + (p.O && p.E ? ', ' : '') + (p.E ? 'espèces ' + X(p.E) : '') + '.</p>' +
+      '<label>Bénéficiaire<input id="rm-ben" value="' + E(r.beneficiaire || '') + '" placeholder="Nom du bénéficiaire" autocomplete="off"></label>' +
+      '<div class="fld"><span class="fl">Façon de remettre</span><div class="seg2" role="group" aria-label="Façon de remettre">' + [['especes', 'Tout en espèces'], ['mixte', 'Orange Money par transfert, espèces en main propre'], ['om', 'Tout par Orange Money']].map(function (o) {
+        return '<button type="button" class="' + (m === o[0] ? 'on' : '') + '" data-act="remise-mode" data-id="' + r.id + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+      (m !== 'especes' ? '<label>Frais affichés par Orange (facultatif)<input id="rm-fa" data-rid="' + r.id + '" inputmode="decimal" placeholder="Laisser vide : calcul automatique" autocomplete="off"></label>' : '') +
+      '<div id="rm-res">' + remiseRes(r) + '</div>' +
+      (p.rien ? '' : '<button type="button" class="btn primary wide" data-act="remise-save" data-id="' + r.id + '">J\'ai fait la remise : l\'enregistrer</button>') +
+      '<button type="button" class="btn sm ghost wide" data-act="remise-close">Annuler</button></div>';
+    return h;
   }
   /* Membre qui fête son anniversaire aujourd'hui : bouton WhatsApp ou SMS avec les vœux du Bureau. */
   function voeuxLigne(m) {
@@ -1753,6 +1788,29 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'go-rapport') { ui.etat.seance = id; ui.tab = 'etats'; render(); window.scrollTo(0, 0); return; }
     if (a === 'open-m') { if (b.closest('#sh')) openOver('m', id); else openSheet('m', id); return; }
+    if (a === 'remise-open') { ui.remise = id; ui.remiseMode = ui.remiseMode || 'mixte'; renderSheet(); setTimeout(function () { var x = document.getElementById('remise'); if (x) x.scrollIntoView({ block: 'start' }); }, 60); return; }
+    if (a === 'remise-close') { ui.remise = null; renderSheet(); return; }
+    if (a === 'remise-mode') { ui.remiseMode = b.dataset.v; renderSheet(); setTimeout(function () { var x = document.getElementById('remise'); if (x) x.scrollIntoView({ block: 'start' }); }, 60); return; }
+    if (a === 'remise-save') {
+      var rr = C.rub(S, id); if (!rr) return;
+      var rmo = ui.remiseMode || 'mixte', rfa = amountIn((($('#rm-fa') || {}).value) || '') || 0, pr = C.prepRemise(S, rr, rmo, rfa), ben = (($('#rm-ben') || {}).value || '').trim();
+      if (pr.rien) return;
+      if (ui.confirm !== 'remise:' + id) { ui.confirm = 'remise:' + id; b.textContent = 'Confirmer : la remise a bien été faite'; return; }
+      ui.confirm = null;
+      var dj = C.today(), aq = ben ? ' à ' + ben : '', nw = function (o) { o.id = C.uid(); o.date = dj; S.operations.push(o); };
+      if (ben) rr.beneficiaire = ben;
+      if (rmo === 'especes') {
+        if (pr.O) nw({ sens: 'T', de: 'OM', vers: 'E', montant: pr.O, libelle: 'Retrait pour la remise ' + rr.nom + ' : ' + C.num(pr.W) + ' retirés, frais de retrait couverts par les membres' });
+        nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'E', montant: pr.O + pr.E, libelle: 'Remise' + aq + ' en espèces : ' + C.num(pr.remis) + ' F remis' + (pr.O ? ' (dont ' + C.num(pr.W) + ' retirés d\'Orange Money)' : '') });
+      } else if (rmo === 'mixte') {
+        if (pr.O) nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'OM', montant: pr.O, libelle: 'Remise' + aq + ' par Orange Money : ' + C.num(pr.S) + ' F envoyés, frais d\'envoi ' + C.num(pr.t) + ' F pris sur la collecte' });
+        if (pr.E) nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'E', montant: pr.E, libelle: 'Remise' + aq + ' en espèces : ' + C.num(pr.E) + ' F remis' });
+      } else {
+        if (pr.E) nw({ sens: 'T', de: 'E', vers: 'OM', montant: pr.E, libelle: 'Dépôt sur Orange Money pour la remise ' + rr.nom });
+        nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'OM', montant: pr.O + pr.E, libelle: 'Remise' + aq + ' par Orange Money : ' + C.num(pr.S) + ' F envoyés' + (pr.E ? ' (dont ' + C.num(pr.E) + ' F déposés en espèces)' : '') + ', frais d\'envoi ' + C.num(pr.t) + ' F pris sur la collecte' });
+      }
+      ui.remise = null; commit('Remise enregistrée : ' + rr.nom); return;
+    }
     if (a === 'voeux') {
       var vm = C.membre(S, b.dataset.m); if (!vm) return;
       var vj = C.today(); S.voeux = (S.voeux || []).filter(function (x) { return !(x.membreId === vm.id && x.date === vj); });
@@ -1980,6 +2038,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (t.classList) t.classList.remove('manque');
     if (t.id && t.id.indexOf('det-pay') === 0) { var ob = t.parentNode.querySelector('.oblig'); if (ob) ob.hidden = !!t.value.trim(); }
     if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }
+    if (t.id === 'rm-fa') { var rri = C.rub(S, t.dataset.rid), bxi = $('#rm-res'); if (rri && bxi) bxi.innerHTML = remiseRes(rri); }
     else if (t.id === 'f-mt') { ui.amt = t.value; ui.amtTyped = true; }
     else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
     else if (t.id === 'd-mt') ui.dMt = t.value;
@@ -2023,6 +2082,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'e-rub') ui.etat.rub = t.value;
     else if (t.id === 'e-mem') ui.etat.membre = t.value;
     else if (t.id === 'eg-date') ui.etat.gdate = t.value;
+    else if (t.id === 'rm-fa') { var rrr = C.rub(S, t.dataset.rid), box = $('#rm-res'); if (rrr && box) box.innerHTML = remiseRes(rrr); }
     else if (t.id === 'e-portee') ui.etat.portee = t.value;
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }

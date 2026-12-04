@@ -824,20 +824,27 @@ var Core = (function () {
     var r = rub(st, rubId), date = opts.date || today(), ex = exCourant(st);
     var tout = opts.portee === 'tout', from = tout ? st.config.dateInitial : ex.debut;
     var ops = opsPeriode(st, from, date, false).filter(function (o) { return o.rubriqueId === r.id; });
-    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [];
+    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [], mo = {}, tm = { E: 0, OM: 0, AR: 0 }, anonM = { E: 0, OM: 0, AR: 0 };
+    var cle = function (o) { return o.mode === 'OM' ? 'OM' : o.mode === 'AR' ? 'AR' : 'E'; };
     ops.forEach(function (o, i) {
-      if (o.sens === 'R') { totR += o.montant; if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; } else anon += o.montant; }
+      if (o.sens === 'R') {
+        totR += o.montant; tm[cle(o)] += o.montant;
+        if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; var q = mo[o.membreId] = mo[o.membreId] || { E: 0, OM: 0, AR: 0 }; q[cle(o)] += o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; }
+        else { anon += o.montant; anonM[cle(o)] += o.montant; }
+      }
       else if (o.sens === 'D') { totD += o.montant; dep.push(o); }
     });
-    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id] }; });
+    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id], modes: mo[id] }; });
     // Par défaut, dans l'ordre où les contributions ont été enregistrées (premier versement de chacun)
     lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang; });
     var init = (tout && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
     var nature = r.liste === 'etat' ? 'etat' : (opts.nature === 'provisoire' || opts.nature === 'definitive' ? opts.nature : (r.ouverte === false ? 'definitive' : 'provisoire'));
-    return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
+    var nModes = ['E', 'OM', 'AR'].filter(function (k) { return tm[k]; }).length;
+    return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, anonM: anonM, tm: tm, parMode: nModes > 1, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
       budget: (r.budgets || {})[ex.id] || 0, def: nature === 'definitive', nature: nature, glob: r.collecte === 'globale',
       collectes: (function () { var m = {}; ops.forEach(function (o) { if (o.sens === 'R') m[o.date] = (m[o.date] || 0) + o.montant; }); return Object.keys(m).sort().map(function (k) { return { date: k, montant: m[k] }; }); })() };
   }
+  function modesTexte(tm) { return [['OM', 'Orange Money'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return tm[k[0]]; }).map(function (k) { return k[1] + ' ' + xaf(tm[k[0]]); }).join(', '); }
   var LTIT = { etat: 'ETAT DES CONTRIBUTIONS', provisoire: 'LISTE PROVISOIRE DES CONTRIBUTIONS', definitive: 'LISTE DEFINITIVE DES CONTRIBUTIONS' };
   var LNOM = { etat: 'État ', provisoire: 'Liste provisoire ', definitive: 'Liste définitive ' };
   var LFIC = { etat: 'Etat ', provisoire: 'Liste provisoire ', definitive: 'Liste definitive ' };
@@ -853,6 +860,14 @@ var Core = (function () {
     var body = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, num(l.montant)]; });
     if (d.anon) body.push(['', 'Collecte globale', num(d.anon)]);
     if (d.glob) { if (d.collectes.length) blocks.push({ t: 'table', caption: 'Collectes', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Date de la collecte', 'Montant (XAF)'], body: d.collectes.map(function (c, i) { return [pad(i + 1), frDate(c.date), num(c.montant)]; }), foot: ['', 'Total collecté', num(d.totR)] }); else blocks.push(P([T('Aucune collecte enregistrée à ce jour.')])); }
+    else if (body.length && d.parMode) {
+      var ks = ['E', 'OM', 'AR'].filter(function (k) { return d.tm[k]; }), lib = { E: 'Espèces', OM: 'Orange Money', AR: 'À recevoir' }, cel = function (v) { return v ? num(v) : ''; };
+      var bodyM = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(ks.map(function (k) { return cel(l.modes[k]); })).concat([num(l.montant)]); });
+      if (d.anon) bodyM.push(['', 'Collecte globale'].concat(ks.map(function (k) { return cel(d.anonM[k]); })).concat([num(d.anon)]));
+      var wM = ks.length === 3 ? [0.07, 0.37, 0.14, 0.15, 0.13, 0.14] : [0.08, 0.44, 0.15, 0.16, 0.17];
+      blocks.push({ t: 'table', caption: 'Contributions', widths: wM, align: ['center', 'left'].concat(ks.map(function () { return 'right'; })).concat(['right']),
+        head: ['N°', 'Noms et prénoms'].concat(ks.map(function (k) { return lib[k]; })).concat(['Total']), body: bodyM, foot: ['', 'Total collecté'].concat(ks.map(function (k) { return num(d.tm[k]); })).concat([num(d.totR)]) });
+    }
     else if (body.length) blocks.push({ t: 'table', caption: 'Contributions', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Noms et prénoms', 'Montant (XAF)'], body: body, foot: ['', 'Total collecté', num(d.totR)] });
     else blocks.push(P([T('Aucune contribution enregistrée à ce jour.')]));
     if (d.def && d.dep.length) {
@@ -863,7 +878,7 @@ var Core = (function () {
     var items = [];
     if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
     if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
-    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })] });
+    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })].concat(d.parMode ? [T(' (' + modesTexte(d.tm) + ')')] : []) });
     if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
       items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
@@ -924,11 +939,13 @@ var Core = (function () {
     out.push('');
     if (d.glob) { if (d.collectes.length) d.collectes.forEach(function (c, i) { out.push((i + 1) + '. ' + frDate(c.date) + ' : ' + num(c.montant)); }); else out.push('Aucune collecte enregistrée à ce jour.'); }
     else {
-      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant)); });
+      var mt = function (m) { var p = [['OM', 'OM'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return m[k[0]]; }); return !d.parMode ? '' : p.length === 1 ? ' (' + p[0][1] + ')' : ' (' + p.map(function (k) { return k[1] + ' ' + num(m[k[0]]); }).join(' + ') + ')'; };
+      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant) + mt(l.modes)); });
       else out.push('Aucune contribution enregistrée à ce jour.');
       if (d.anon) out.push('Collecte globale : ' + num(d.anon));
     }
     out.push('');
+    if (d.parMode) [['OM', 'Total Orange Money'], ['E', 'Total espèces'], ['AR', 'Total à recevoir']].forEach(function (k) { if (d.tm[k[0]]) out.push('*' + k[1] + ' : ' + xaf(d.tm[k[0]]) + '*'); });
     out.push('*Total collecté : ' + xaf(d.totR) + '*');
     if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
@@ -1129,6 +1146,27 @@ var Core = (function () {
     var e = exerciceAt(st, date) || exCourant(st), debut = r.periode === 'duree' ? st.config.dateInitial : e.debut, t = totaux(st, r, debut, date);
     var report = r.type === 'affecte' && r.periode !== 'duree' ? soldeRubrique(st, r, joursAvant(debut, 1)) : r.type === 'affecte' ? (r.soldeInitial || 0) : 0;
     return { debut: debut, campagne: r.periode === 'duree', report: report, R: t.R, D: t.D, reste: report + t.R - t.D, reserve: r.type === 'affecte' };
+  }
+  /* ---------- Remise de l'argent d'une rubrique au bénéficiaire ----------
+     Tous les frais Orange Money sont pris sur l'argent de la collecte (à la charge du bénéficiaire), jamais sur l'argent du trésorier.
+     Sur le compte, l'argent Orange Money de la rubrique comprend les frais de retrait versés par les membres (ou retenus sur leurs versements). */
+  var ENVOI_OM = { taux: 0.2, fixe: 4 }; // frais d'envoi Orange Money : 0,2 % + 4 F (250 500 F : 505 F)
+  function fraisEnvoi(st, montant) { return montant > 0 ? Math.round(montant * ENVOI_OM.taux / 100 + ENVOI_OM.fixe) : 0; }
+  function prepRemise(st, r, mode, fraisAffiches) {
+    var b = bilanRubrique(st, r), inOM = 0, inE = 0, inAR = 0, prov = 0, dOM = 0, dE = 0, auj = today();
+    st.operations.forEach(function (o) {
+      if (o.rubriqueId !== r.id || !valid(st, o) || o.date < b.debut || o.date > auj) return;
+      if (o.sens === 'R') { if (o.mode === 'OM') { inOM += o.montant; prov += o.fraisRetenus !== undefined ? o.fraisRetenus : o.sansFrais ? 0 : fraisRetrait(st, o.montant); } else if (o.mode === 'AR') inAR += o.montant; else inE += o.montant; }
+      else if (o.sens === 'D') { if (o.mode === 'OM') dOM += o.montant; else dE += o.montant; }
+    });
+    var O = Math.max(0, inOM - dOM), E = Math.max(0, inE - dE), P = inOM ? Math.round(prov * O / inOM) : 0, res = { O: O, E: E, P: P, AR: inAR, mode: mode, rien: !O && !E };
+    var tr = tauxFraisOM(st) / 100, fr = fixeFraisOM(st), te = ENVOI_OM.taux / 100, fe = ENVOI_OM.fixe, fa = fraisAffiches > 0 ? fraisAffiches : 0;
+    if (mode === 'especes') { res.W = O ? Math.floor((O + P - fr) / (1 + tr)) : 0; res.fraisRetrait = O ? O + P - res.W : 0; res.remis = res.W + E; }
+    else {
+      var T = O + P + (mode === 'om' ? E : 0);
+      res.S = !T ? 0 : fa ? T - fa : Math.floor((T - fe) / (1 + te)); res.t = T - res.S; res.netBenef = res.S - fraisRetrait(st, res.S); res.especes = mode === 'om' ? 0 : E;
+    }
+    return res;
   }
   /* ---------- État général : chaque adhérent, chaque rubrique, à une date ---------- */
   function etatGeneral(st, date) {
@@ -1860,7 +1898,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, prepRemise: prepRemise, fraisEnvoi: fraisEnvoi, modesTexte: modesTexte, dataRubrique: dataRubrique, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
@@ -1882,7 +1920,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   var depV0 = S.depV; C.migrate(S); C.majLots(S);
   // Une mise à niveau des données est écrite tout de suite, pour ne pas la refaire à chaque ouverture
   if (raw && S.depV !== depV0) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  var VERSION = '20261203-d1e1526', VERSION_DATE = '03/12/2026';
+  var VERSION = '20261204-a95a778', VERSION_DATE = '04/12/2026';
 
   /* Consigne à donner à une IA avec la photo d'une feuille manuscrite. Elle reprend les rubriques et les adhérents du moment,
      pour que la réponse soit lisible telle quelle par « Dictée / liste ». */
@@ -2605,9 +2643,13 @@ if (typeof module !== 'undefined') module.exports = Core;
       var bl = C.bilanRubrique(S, r);
       if (bl.R || bl.D || bl.report) h += '<div class="card"><h3>Bilan ' + lib + '</h3>' +
         (bl.report ? '<div class="kv"><span>Report des exercices précédents</span><span class="amt">' + X(bl.report) + '</span></div>' : '') +
-        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div><div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
+        '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div>' +
+        (function () { var dr = C.dataRubrique(S, r.id, r.periode === 'duree' ? { portee: 'tout' } : {}); return dr.parMode ? '<p class="muted" style="margin:0 0 4px">dont ' + E(C.modesTexte(dr.tm)) + '</p>' : ''; })() +
+        '<div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
         '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Reste') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
-        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p></div>';
+        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p>' +
+        (bl.reste > 0 && !r.anniv && ui.remise !== r.id ? '<button type="button" class="btn sm wide" data-act="remise-open" data-id="' + r.id + '">Préparer la remise</button>' : '') + '</div>';
+      if (bl.reste > 0 && !r.anniv && ui.remise === r.id) h += remiseBloc(r);
     }
     if (r.vente) h += venteBloc(r);
     else {
@@ -2866,6 +2908,37 @@ if (typeof module !== 'undefined') module.exports = Core;
       var mo = C.pad(i + 1), n = C.annivDuMois(S, mo).length;
       return '<button type="button" class="' + (mo === cur ? 'on' : '') + (n ? '' : ' zero') + '" aria-pressed="' + (mo === cur) + '" data-act="mois" data-for="' + cle + '" data-v="' + mo + '"><b>' + x + '</b><small>' + (n ? n + ' anniv.' : 'aucun') + '</small></button>';
     }).join('') + '</div></div>';
+  }
+  /* Remise de l'argent d'une rubrique : la façon de remettre, le montant exact à envoyer ou à retirer, puis l'enregistrement. */
+  function remiseRes(r) {
+    var m = ui.remiseMode || 'mixte', fa = amountIn((($('#rm-fa') || {}).value) || '') || 0, p = C.prepRemise(S, r, m, fa), h = '';
+    if (p.rien) return '<p class="empty">Rien à remettre : l\'argent encaissé pour cette rubrique a déjà été dépensé.</p>';
+    if (m === 'especes') {
+      h += (p.O ? '<p>1. Retirez <strong>' + X(p.W) + '</strong> de votre Orange Money. Orange prélèvera environ ' + X(p.fraisRetrait) + ' de frais de retrait, déjà couverts par les membres.</p>' : '') +
+        '<p>' + (p.O ? '2. ' : '') + 'Remettez <strong>' + X(p.remis) + '</strong> en espèces au bénéficiaire.</p>';
+    } else if (m === 'mixte') {
+      h += (p.O ? '<p>1. Dans Orange Money, envoyez <strong>' + X(p.S) + '</strong> au bénéficiaire, <strong>sans ajouter les frais de retrait</strong>. Orange ajoutera ' + X(p.t) + ' de frais d\'envoi.</p>' : '') +
+        (p.E ? '<p>' + (p.O ? '2. ' : '') + 'Remettez <strong>' + X(p.E) + '</strong> en espèces.</p>' : '');
+    } else {
+      h += (p.E ? '<p>1. Déposez les <strong>' + X(p.E) + '</strong> d\'espèces sur votre compte Orange Money.</p>' : '') +
+        '<p>' + (p.E ? '2. ' : '') + 'Envoyez <strong>' + X(p.S) + '</strong> au bénéficiaire, <strong>sans ajouter les frais de retrait</strong>. Orange ajoutera ' + X(p.t) + ' de frais d\'envoi.</p>';
+    }
+    if (m !== 'especes' && p.S) h += '<p class="muted">Ce qui sort de votre compte (' + X(p.S + p.t) + ') est exactement l\'argent Orange Money de la collecte, frais de retrait versés par les membres compris. Au retrait, le bénéficiaire touchera environ ' + X(p.netBenef) + (m === 'mixte' && p.E ? ', plus les ' + X(p.E) + ' en espèces' : '') + '. Les frais sont à sa charge.</p>';
+    if (p.AR) h += '<p class="note">' + X(p.AR) + ' sont encore détenus par d\'autres personnes (« À recevoir ») : ils ne sont pas compris. Faites-les remettre d\'abord.</p>';
+    return h;
+  }
+  function remiseBloc(r) {
+    var m = ui.remiseMode || 'mixte', p = C.prepRemise(S, r, m, 0);
+    var h = '<div class="card form" id="remise"><h3>Préparer la remise</h3>' +
+      '<p class="muted">Argent de la collecte à remettre : ' + (p.O ? 'Orange Money ' + X(p.O) + (p.P ? ' (plus ' + X(p.P) + ' de frais de retrait versés par les membres)' : '') : '') + (p.O && p.E ? ', ' : '') + (p.E ? 'espèces ' + X(p.E) : '') + '.</p>' +
+      '<label>Bénéficiaire<input id="rm-ben" value="' + E(r.beneficiaire || '') + '" placeholder="Nom du bénéficiaire" autocomplete="off"></label>' +
+      '<div class="fld"><span class="fl">Façon de remettre</span><div class="seg2" role="group" aria-label="Façon de remettre">' + [['especes', 'Tout en espèces'], ['mixte', 'Orange Money par transfert, espèces en main propre'], ['om', 'Tout par Orange Money']].map(function (o) {
+        return '<button type="button" class="' + (m === o[0] ? 'on' : '') + '" data-act="remise-mode" data-id="' + r.id + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+      (m !== 'especes' ? '<label>Frais affichés par Orange (facultatif)<input id="rm-fa" data-rid="' + r.id + '" inputmode="decimal" placeholder="Laisser vide : calcul automatique" autocomplete="off"></label>' : '') +
+      '<div id="rm-res">' + remiseRes(r) + '</div>' +
+      (p.rien ? '' : '<button type="button" class="btn primary wide" data-act="remise-save" data-id="' + r.id + '">J\'ai fait la remise : l\'enregistrer</button>') +
+      '<button type="button" class="btn sm ghost wide" data-act="remise-close">Annuler</button></div>';
+    return h;
   }
   /* Membre qui fête son anniversaire aujourd'hui : bouton WhatsApp ou SMS avec les vœux du Bureau. */
   function voeuxLigne(m) {
@@ -3339,6 +3412,29 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'go-rapport') { ui.etat.seance = id; ui.tab = 'etats'; render(); window.scrollTo(0, 0); return; }
     if (a === 'open-m') { if (b.closest('#sh')) openOver('m', id); else openSheet('m', id); return; }
+    if (a === 'remise-open') { ui.remise = id; ui.remiseMode = ui.remiseMode || 'mixte'; renderSheet(); setTimeout(function () { var x = document.getElementById('remise'); if (x) x.scrollIntoView({ block: 'start' }); }, 60); return; }
+    if (a === 'remise-close') { ui.remise = null; renderSheet(); return; }
+    if (a === 'remise-mode') { ui.remiseMode = b.dataset.v; renderSheet(); setTimeout(function () { var x = document.getElementById('remise'); if (x) x.scrollIntoView({ block: 'start' }); }, 60); return; }
+    if (a === 'remise-save') {
+      var rr = C.rub(S, id); if (!rr) return;
+      var rmo = ui.remiseMode || 'mixte', rfa = amountIn((($('#rm-fa') || {}).value) || '') || 0, pr = C.prepRemise(S, rr, rmo, rfa), ben = (($('#rm-ben') || {}).value || '').trim();
+      if (pr.rien) return;
+      if (ui.confirm !== 'remise:' + id) { ui.confirm = 'remise:' + id; b.textContent = 'Confirmer : la remise a bien été faite'; return; }
+      ui.confirm = null;
+      var dj = C.today(), aq = ben ? ' à ' + ben : '', nw = function (o) { o.id = C.uid(); o.date = dj; S.operations.push(o); };
+      if (ben) rr.beneficiaire = ben;
+      if (rmo === 'especes') {
+        if (pr.O) nw({ sens: 'T', de: 'OM', vers: 'E', montant: pr.O, libelle: 'Retrait pour la remise ' + rr.nom + ' : ' + C.num(pr.W) + ' retirés, frais de retrait couverts par les membres' });
+        nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'E', montant: pr.O + pr.E, libelle: 'Remise' + aq + ' en espèces : ' + C.num(pr.remis) + ' F remis' + (pr.O ? ' (dont ' + C.num(pr.W) + ' retirés d\'Orange Money)' : '') });
+      } else if (rmo === 'mixte') {
+        if (pr.O) nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'OM', montant: pr.O, libelle: 'Remise' + aq + ' par Orange Money : ' + C.num(pr.S) + ' F envoyés, frais d\'envoi ' + C.num(pr.t) + ' F pris sur la collecte' });
+        if (pr.E) nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'E', montant: pr.E, libelle: 'Remise' + aq + ' en espèces : ' + C.num(pr.E) + ' F remis' });
+      } else {
+        if (pr.E) nw({ sens: 'T', de: 'E', vers: 'OM', montant: pr.E, libelle: 'Dépôt sur Orange Money pour la remise ' + rr.nom });
+        nw({ sens: 'D', rubriqueId: rr.id, membreId: null, mode: 'OM', montant: pr.O + pr.E, libelle: 'Remise' + aq + ' par Orange Money : ' + C.num(pr.S) + ' F envoyés' + (pr.E ? ' (dont ' + C.num(pr.E) + ' F déposés en espèces)' : '') + ', frais d\'envoi ' + C.num(pr.t) + ' F pris sur la collecte' });
+      }
+      ui.remise = null; commit('Remise enregistrée : ' + rr.nom); return;
+    }
     if (a === 'voeux') {
       var vm = C.membre(S, b.dataset.m); if (!vm) return;
       var vj = C.today(); S.voeux = (S.voeux || []).filter(function (x) { return !(x.membreId === vm.id && x.date === vj); });
@@ -3566,6 +3662,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (t.classList) t.classList.remove('manque');
     if (t.id && t.id.indexOf('det-pay') === 0) { var ob = t.parentNode.querySelector('.oblig'); if (ob) ob.hidden = !!t.value.trim(); }
     if (t.id === 'm-q') { ui.mq = t.value; $('#m-sugg').innerHTML = sugg(t.value); }
+    if (t.id === 'rm-fa') { var rri = C.rub(S, t.dataset.rid), bxi = $('#rm-res'); if (rri && bxi) bxi.innerHTML = remiseRes(rri); }
     else if (t.id === 'f-mt') { ui.amt = t.value; ui.amtTyped = true; }
     else if (t.id === 'd-lib') { ui.dLib = t.value; $('#d-sugg').innerHTML = motifSugg(t.value); }
     else if (t.id === 'd-mt') ui.dMt = t.value;
@@ -3609,6 +3706,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'e-rub') ui.etat.rub = t.value;
     else if (t.id === 'e-mem') ui.etat.membre = t.value;
     else if (t.id === 'eg-date') ui.etat.gdate = t.value;
+    else if (t.id === 'rm-fa') { var rrr = C.rub(S, t.dataset.rid), box = $('#rm-res'); if (rrr && box) box.innerHTML = remiseRes(rrr); }
     else if (t.id === 'e-portee') ui.etat.portee = t.value;
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }

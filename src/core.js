@@ -512,20 +512,27 @@ var Core = (function () {
     var r = rub(st, rubId), date = opts.date || today(), ex = exCourant(st);
     var tout = opts.portee === 'tout', from = tout ? st.config.dateInitial : ex.debut;
     var ops = opsPeriode(st, from, date, false).filter(function (o) { return o.rubriqueId === r.id; });
-    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [];
+    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [], mo = {}, tm = { E: 0, OM: 0, AR: 0 }, anonM = { E: 0, OM: 0, AR: 0 };
+    var cle = function (o) { return o.mode === 'OM' ? 'OM' : o.mode === 'AR' ? 'AR' : 'E'; };
     ops.forEach(function (o, i) {
-      if (o.sens === 'R') { totR += o.montant; if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; } else anon += o.montant; }
+      if (o.sens === 'R') {
+        totR += o.montant; tm[cle(o)] += o.montant;
+        if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; var q = mo[o.membreId] = mo[o.membreId] || { E: 0, OM: 0, AR: 0 }; q[cle(o)] += o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; }
+        else { anon += o.montant; anonM[cle(o)] += o.montant; }
+      }
       else if (o.sens === 'D') { totD += o.montant; dep.push(o); }
     });
-    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id] }; });
+    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id], modes: mo[id] }; });
     // Par défaut, dans l'ordre où les contributions ont été enregistrées (premier versement de chacun)
     lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang; });
     var init = (tout && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
     var nature = r.liste === 'etat' ? 'etat' : (opts.nature === 'provisoire' || opts.nature === 'definitive' ? opts.nature : (r.ouverte === false ? 'definitive' : 'provisoire'));
-    return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
+    var nModes = ['E', 'OM', 'AR'].filter(function (k) { return tm[k]; }).length;
+    return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, anonM: anonM, tm: tm, parMode: nModes > 1, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
       budget: (r.budgets || {})[ex.id] || 0, def: nature === 'definitive', nature: nature, glob: r.collecte === 'globale',
       collectes: (function () { var m = {}; ops.forEach(function (o) { if (o.sens === 'R') m[o.date] = (m[o.date] || 0) + o.montant; }); return Object.keys(m).sort().map(function (k) { return { date: k, montant: m[k] }; }); })() };
   }
+  function modesTexte(tm) { return [['OM', 'Orange Money'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return tm[k[0]]; }).map(function (k) { return k[1] + ' ' + xaf(tm[k[0]]); }).join(', '); }
   var LTIT = { etat: 'ETAT DES CONTRIBUTIONS', provisoire: 'LISTE PROVISOIRE DES CONTRIBUTIONS', definitive: 'LISTE DEFINITIVE DES CONTRIBUTIONS' };
   var LNOM = { etat: 'État ', provisoire: 'Liste provisoire ', definitive: 'Liste définitive ' };
   var LFIC = { etat: 'Etat ', provisoire: 'Liste provisoire ', definitive: 'Liste definitive ' };
@@ -541,6 +548,14 @@ var Core = (function () {
     var body = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, num(l.montant)]; });
     if (d.anon) body.push(['', 'Collecte globale', num(d.anon)]);
     if (d.glob) { if (d.collectes.length) blocks.push({ t: 'table', caption: 'Collectes', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Date de la collecte', 'Montant (XAF)'], body: d.collectes.map(function (c, i) { return [pad(i + 1), frDate(c.date), num(c.montant)]; }), foot: ['', 'Total collecté', num(d.totR)] }); else blocks.push(P([T('Aucune collecte enregistrée à ce jour.')])); }
+    else if (body.length && d.parMode) {
+      var ks = ['E', 'OM', 'AR'].filter(function (k) { return d.tm[k]; }), lib = { E: 'Espèces', OM: 'Orange Money', AR: 'À recevoir' }, cel = function (v) { return v ? num(v) : ''; };
+      var bodyM = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(ks.map(function (k) { return cel(l.modes[k]); })).concat([num(l.montant)]); });
+      if (d.anon) bodyM.push(['', 'Collecte globale'].concat(ks.map(function (k) { return cel(d.anonM[k]); })).concat([num(d.anon)]));
+      var wM = ks.length === 3 ? [0.07, 0.37, 0.14, 0.15, 0.13, 0.14] : [0.08, 0.44, 0.15, 0.16, 0.17];
+      blocks.push({ t: 'table', caption: 'Contributions', widths: wM, align: ['center', 'left'].concat(ks.map(function () { return 'right'; })).concat(['right']),
+        head: ['N°', 'Noms et prénoms'].concat(ks.map(function (k) { return lib[k]; })).concat(['Total']), body: bodyM, foot: ['', 'Total collecté'].concat(ks.map(function (k) { return num(d.tm[k]); })).concat([num(d.totR)]) });
+    }
     else if (body.length) blocks.push({ t: 'table', caption: 'Contributions', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Noms et prénoms', 'Montant (XAF)'], body: body, foot: ['', 'Total collecté', num(d.totR)] });
     else blocks.push(P([T('Aucune contribution enregistrée à ce jour.')]));
     if (d.def && d.dep.length) {
@@ -551,7 +566,7 @@ var Core = (function () {
     var items = [];
     if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
     if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
-    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })] });
+    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })].concat(d.parMode ? [T(' (' + modesTexte(d.tm) + ')')] : []) });
     if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
       items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
@@ -612,11 +627,13 @@ var Core = (function () {
     out.push('');
     if (d.glob) { if (d.collectes.length) d.collectes.forEach(function (c, i) { out.push((i + 1) + '. ' + frDate(c.date) + ' : ' + num(c.montant)); }); else out.push('Aucune collecte enregistrée à ce jour.'); }
     else {
-      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant)); });
+      var mt = function (m) { var p = [['OM', 'OM'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return m[k[0]]; }); return !d.parMode ? '' : p.length === 1 ? ' (' + p[0][1] + ')' : ' (' + p.map(function (k) { return k[1] + ' ' + num(m[k[0]]); }).join(' + ') + ')'; };
+      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant) + mt(l.modes)); });
       else out.push('Aucune contribution enregistrée à ce jour.');
       if (d.anon) out.push('Collecte globale : ' + num(d.anon));
     }
     out.push('');
+    if (d.parMode) [['OM', 'Total Orange Money'], ['E', 'Total espèces'], ['AR', 'Total à recevoir']].forEach(function (k) { if (d.tm[k[0]]) out.push('*' + k[1] + ' : ' + xaf(d.tm[k[0]]) + '*'); });
     out.push('*Total collecté : ' + xaf(d.totR) + '*');
     if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
@@ -817,6 +834,27 @@ var Core = (function () {
     var e = exerciceAt(st, date) || exCourant(st), debut = r.periode === 'duree' ? st.config.dateInitial : e.debut, t = totaux(st, r, debut, date);
     var report = r.type === 'affecte' && r.periode !== 'duree' ? soldeRubrique(st, r, joursAvant(debut, 1)) : r.type === 'affecte' ? (r.soldeInitial || 0) : 0;
     return { debut: debut, campagne: r.periode === 'duree', report: report, R: t.R, D: t.D, reste: report + t.R - t.D, reserve: r.type === 'affecte' };
+  }
+  /* ---------- Remise de l'argent d'une rubrique au bénéficiaire ----------
+     Tous les frais Orange Money sont pris sur l'argent de la collecte (à la charge du bénéficiaire), jamais sur l'argent du trésorier.
+     Sur le compte, l'argent Orange Money de la rubrique comprend les frais de retrait versés par les membres (ou retenus sur leurs versements). */
+  var ENVOI_OM = { taux: 0.2, fixe: 4 }; // frais d'envoi Orange Money : 0,2 % + 4 F (250 500 F : 505 F)
+  function fraisEnvoi(st, montant) { return montant > 0 ? Math.round(montant * ENVOI_OM.taux / 100 + ENVOI_OM.fixe) : 0; }
+  function prepRemise(st, r, mode, fraisAffiches) {
+    var b = bilanRubrique(st, r), inOM = 0, inE = 0, inAR = 0, prov = 0, dOM = 0, dE = 0, auj = today();
+    st.operations.forEach(function (o) {
+      if (o.rubriqueId !== r.id || !valid(st, o) || o.date < b.debut || o.date > auj) return;
+      if (o.sens === 'R') { if (o.mode === 'OM') { inOM += o.montant; prov += o.fraisRetenus !== undefined ? o.fraisRetenus : o.sansFrais ? 0 : fraisRetrait(st, o.montant); } else if (o.mode === 'AR') inAR += o.montant; else inE += o.montant; }
+      else if (o.sens === 'D') { if (o.mode === 'OM') dOM += o.montant; else dE += o.montant; }
+    });
+    var O = Math.max(0, inOM - dOM), E = Math.max(0, inE - dE), P = inOM ? Math.round(prov * O / inOM) : 0, res = { O: O, E: E, P: P, AR: inAR, mode: mode, rien: !O && !E };
+    var tr = tauxFraisOM(st) / 100, fr = fixeFraisOM(st), te = ENVOI_OM.taux / 100, fe = ENVOI_OM.fixe, fa = fraisAffiches > 0 ? fraisAffiches : 0;
+    if (mode === 'especes') { res.W = O ? Math.floor((O + P - fr) / (1 + tr)) : 0; res.fraisRetrait = O ? O + P - res.W : 0; res.remis = res.W + E; }
+    else {
+      var T = O + P + (mode === 'om' ? E : 0);
+      res.S = !T ? 0 : fa ? T - fa : Math.floor((T - fe) / (1 + te)); res.t = T - res.S; res.netBenef = res.S - fraisRetrait(st, res.S); res.especes = mode === 'om' ? 0 : E;
+    }
+    return res;
   }
   /* ---------- État général : chaque adhérent, chaque rubrique, à une date ---------- */
   function etatGeneral(st, date) {
@@ -1548,7 +1586,7 @@ var Core = (function () {
     uid: uid, today: today, addYear: addYear, frDate: frDate, longDate: longDate, moisLabel: moisLabel, num: num, xaf: xaf, ordinal: ordinal, pct: pct, norm: norm, byName: byName, esc: esc,
     defaultConfig: defaultConfig, emptyState: emptyState, repartir: repartir, lisible: lisible, DEPV: DEPV, FONCTIONS: FONCTIONS, makeExercice: makeExercice, debutEccl: debutEccl, bureauPour: bureauPour, fonctionDe: fonctionDe,
     rub: rub, membre: membre, exCourant: exCourant, exerciceAt: exerciceAt, rubsOrdered: rubsOrdered,
-    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
+    soldeCaisse: soldeCaisse, soldeMode: soldeMode, detailMode: detailMode, cleAcheteur: cleAcheteur, ventesArticle: ventesArticle, ventesAEncaisser: ventesAEncaisser, ventesMembre: ventesMembre, parseVentes: parseVentes, pad: pad, annivTexte: annivTexte, annivDuMois: annivDuMois, parseAnniversaires: parseAnniversaires, texteAnniversaires: texteAnniversaires, rubAnniv: rubAnniv, periodesGateau: periodesGateau, periodeCourante: periodeCourante, libPeriode: libPeriode, moisPeriode: moisPeriode, gateauPeriode: gateauPeriode, gateauCourant: gateauCourant, annivJour: annivJour, voeuxDu: voeuxDu, messageVoeux: messageVoeux, icsAnniversaires: icsAnniversaires, nomTresorier: nomTresorier, prepRemise: prepRemise, fraisEnvoi: fraisEnvoi, modesTexte: modesTexte, dataRubrique: dataRubrique, bilanRubrique: bilanRubrique, etatGeneral: etatGeneral, texteGeneral: texteGeneral, tauxFraisOM: tauxFraisOM, fixeFraisOM: fixeFraisOM, suiviOM: suiviOM, saisieOp: saisieOp, fraisRetrait: fraisRetrait, sansFraisOM: sansFraisOM, deduireFrais: deduireFrais, sansDeduction: sansDeduction, numeroOM: numeroOM, messageGateau: messageGateau, MOIS: MOIS, etatVentes: etatVentes, texteVentes: texteVentes, telWa: telWa, aRelancer: aRelancer, datesRelance: datesRelance, evenements: evenements, prochainEvenement: prochainEvenement, dateAttendue: dateAttendue, agendaRelances: agendaRelances, icsRelances: icsRelances, etapeRelance: etapeRelance, relancesAFaire: relancesAFaire, messageRelance: messageRelance, texteRappel: texteRappel, aRecevoir: aRecevoir, majLots: majLots, lotsOuverts: lotsOuverts, soldeRubrique: soldeRubrique, fondsAffectes: fondsAffectes, totaux: totaux,
     seancesSorted: seancesSorted, seancePrev: seancePrev, nextNumero: nextNumero, analyseBudget: analyseBudget, totalDivers: totalDivers, parRubrique: parRubrique,
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,

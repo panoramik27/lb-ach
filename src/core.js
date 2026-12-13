@@ -12,6 +12,12 @@ var Core = (function () {
   function frDate(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
   function moisLabel(ym) { var p = ym.split('-').map(Number); var m = MOIS[p[1] - 1]; return m.charAt(0).toUpperCase() + m.slice(1) + ' ' + p[0]; }
   function longDate(iso) { if (!iso) return ''; var p = iso.split('-').map(Number); return (p[2] === 1 ? '1er' : p[2]) + ' ' + MOIS[p[1] - 1] + ' ' + p[0]; }
+  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  function jourDe(iso) { var p = iso.split('-').map(Number); return JOURS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; }
+  /* « dimanche 20 décembre », sans l'année. */
+  function dateJour(iso) { if (!iso) return ''; var p = iso.split('-').map(Number); return jourDe(iso) + ' ' + (p[2] === 1 ? '1er' : p[2]) + ' ' + MOIS[p[1] - 1]; }
+  /* Même jour, n mois plus tard (le 31 janvier + 1 mois donne le 28 ou 29 février). */
+  function moisApres(iso, n) { var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1 + n, 1)), fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(p[2], fin)); return d.toISOString().slice(0, 10); }
   function grp(n, sep) { var v = Math.round(n || 0); var s = Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep); return (v < 0 ? '-' : '') + s; }
   function num(n) { return grp(n, NB); }
   function xaf(n) { return 'XAF' + NB + num(n); }
@@ -85,12 +91,12 @@ var Core = (function () {
     return { id: uid(), libelle: libelle || (y + '-' + (y + 1)), debut: debut, fin: addYear(debut) };
   }
 
-  var DEPV = 22, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
+  var DEPV = 23, DEPV_MIN = 10;   // format courant, et plus ancien format de sauvegarde accepté
   var FONCTIONS = ['Président', 'Vice-président', 'Secrétaire', 'Vice-secrétaire', 'Trésorier', 'Commissaire aux comptes', 'Conseiller n°1', 'Conseiller n°2'];
   /* Caisse vide du premier démarrage : aucune donnée personnelle dans le code, tout vient de la saisie ou d'une sauvegarde. */
   function emptyState() {
     var ex = makeExercice(debutEccl(today()));
-    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [], relances: [], budgetsDivers: {} };
+    var st = { v: 1, depV: DEPV, config: defaultConfig(), exercices: [ex], exerciceId: ex.id, membres: [], rubriques: [], seances: [], operations: [], trimestres: [], controles: [], bureaux: [], ventes: [], promesses: [], relances: [], budgetsDivers: {} };
     st.config.soldeInitialE = 0; st.config.soldeInitialOM = 0;
     RUBRIQUES.forEach(function (r, i) {
       st.rubriques.push({ id: r[3], nom: r[0], type: r[1], budgets: {}, detail: r[2], soldeInitial: 0, ouverte: true, ordre: i, montantDefaut: r[0] === 'Inscription' ? 2000 : 0,
@@ -112,7 +118,7 @@ var Core = (function () {
   }
   /* Garde les adhérents, les rubriques et le bureau ; efface opérations, mensuelles, budgets et soldes. */
   function repartir(st) {
-    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.controlesOM = []; st.ventes = []; st.relances = [];
+    st.operations = []; st.seances = []; st.trimestres = []; st.controles = []; st.controlesOM = []; st.ventes = []; st.promesses = []; st.relances = [];
     st.membres = st.membres.filter(function (m) { return !m.demo; });
     st.membres.forEach(function (m) { m.inscrits = []; });
     st.config.lastBackup = '';
@@ -229,6 +235,31 @@ var Core = (function () {
   }
   function valid(st, o) { return o.date >= st.config.dateInitial; }
 
+  /* ---------- Promesses (rubriques contribuées le jour du culte) ----------
+     Une promesse n'est pas de l'argent reçu : elle n'entre ni dans la caisse ni dans le rapport du trésorier.
+     Les versements que le membre fait ensuite sur la rubrique, datés après la promesse, la soldent (la plus ancienne d'abord) ;
+     ce qui dépasse est une contribution de plus. Le jour de la promesse, ce qu'il donne s'y ajoute (10 000 + 20 000 promesse). */
+  function delaiPromesse(r) { var n = +(r && r.delaiPromesse); return n > 0 ? n : 1; }   // en mois
+  function echeancePromesse(st, p) { return moisApres(p.date, delaiPromesse(rub(st, p.rubriqueId))); }
+  function promessesRubrique(st, rid, date, from) {
+    date = date || today(); from = from && from > st.config.dateInitial ? from : st.config.dateInitial;
+    var out = {};
+    (st.promesses || []).filter(function (p) { return p.rubriqueId === rid && p.membreId && p.date >= from && p.date <= date; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+      .forEach(function (p) { var x = out[p.membreId] = out[p.membreId] || { promis: 0, paye: 0, reste: 0, items: [] }; x.promis += p.montant; x.items.push({ p: p, reste: p.montant, echeance: echeancePromesse(st, p) }); });
+    st.operations.filter(function (o) { return o.rubriqueId === rid && o.sens === 'R' && o.membreId && out[o.membreId] && valid(st, o) && o.date <= date; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+      .forEach(function (o) {
+        var v = o.montant;
+        out[o.membreId].items.forEach(function (it) { if (v > 0 && it.reste > 0 && o.date > it.p.date) { var u = Math.min(v, it.reste); it.reste -= u; v -= u; } });
+      });
+    Object.keys(out).forEach(function (k) { var x = out[k]; x.reste = x.items.reduce(function (a, it) { return a + it.reste; }, 0); x.paye = x.promis - x.reste; });
+    return out;
+  }
+  function promessesMembre(st, mid) {
+    return rubsOrdered(st).map(function (r) { var x = promessesRubrique(st, r.id)[mid]; return x ? { r: r, x: x } : null; }).filter(Boolean);
+  }
+
   function soldeCaisse(st, dateIncl) {
     var s = st.config.soldeInitial || 0;
     st.operations.forEach(function (o) { if (valid(st, o) && o.date <= dateIncl) s += sgn(o); });
@@ -300,6 +331,7 @@ var Core = (function () {
   function migrate(st) {
     st.trimestres = st.trimestres || []; st.controles = st.controles || []; st.controlesOM = st.controlesOM || []; st.bureaux = st.bureaux || []; st.seances = st.seances || [];
     st.ventes = st.ventes || [];   // 13 : articles en vente
+    st.promesses = st.promesses || [];   // 23 : promesses faites le jour du culte { id, rubriqueId, membreId, date, montant }
     st.relances = st.relances || [];   // relances envoyées : { rubriqueId, membreId, date, canal }
     // 11 : l'inscription est à 2 000 (le montant habituel proposé était resté à 1 000)
     if ((st.depV || 0) < 11) st.rubriques.forEach(function (r) { if (norm(r.nom) === 'INSCRIPTION' && r.montantDefaut === 1000) r.montantDefaut = 2000; });
@@ -333,7 +365,7 @@ var Core = (function () {
       st.rubriques.filter(function (r) { return norm(r.nom) === 'DIVERS' && !r.vente; }).forEach(function (r) {
         Object.keys(r.budgets || {}).forEach(function (k) { st.budgetsDivers[k] = (st.budgetsDivers[k] || 0) + r.budgets[k]; });
         r.budgets = {};
-        var sert = st.operations.some(function (o) { return o.rubriqueId === r.id; }) || (st.ventes || []).some(function (x) { return x.rubriqueId === r.id; });
+        var sert = st.operations.some(function (o) { return o.rubriqueId === r.id; }) || (st.ventes || []).some(function (x) { return x.rubriqueId === r.id; }) || (st.promesses || []).some(function (x) { return x.rubriqueId === r.id; });
         if (sert) r.divers = true; else st.rubriques = st.rubriques.filter(function (x) { return x !== r; });
       });
     }
@@ -512,27 +544,36 @@ var Core = (function () {
     var r = rub(st, rubId), date = opts.date || today(), ex = exCourant(st);
     var tout = opts.portee === 'tout', from = tout ? st.config.dateInitial : ex.debut;
     var ops = opsPeriode(st, from, date, false).filter(function (o) { return o.rubriqueId === r.id; });
-    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [], mo = {}, tm = { E: 0, OM: 0, AR: 0 }, anonM = { E: 0, OM: 0, AR: 0 };
-    var cle = function (o) { return o.mode === 'OM' ? 'OM' : o.mode === 'AR' ? 'AR' : 'E'; };
+    var parM = {}, rang = {}, anon = 0, totR = 0, totD = 0, dep = [], mo = {}, tm = { E: 0, OM: 0, CH: 0, AR: 0 }, anonM = { E: 0, OM: 0, CH: 0, AR: 0 };
+    var cle = function (o) { return o.mode === 'OM' ? 'OM' : o.mode === 'AR' ? 'AR' : o.mode === 'CH' ? 'CH' : 'E'; };
     ops.forEach(function (o, i) {
       if (o.sens === 'R') {
         totR += o.montant; tm[cle(o)] += o.montant;
-        if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; var q = mo[o.membreId] = mo[o.membreId] || { E: 0, OM: 0, AR: 0 }; q[cle(o)] += o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; }
+        if (o.membreId) { parM[o.membreId] = (parM[o.membreId] || 0) + o.montant; var q = mo[o.membreId] = mo[o.membreId] || { E: 0, OM: 0, CH: 0, AR: 0 }; q[cle(o)] += o.montant; if (rang[o.membreId] === undefined) rang[o.membreId] = i; }
         else { anon += o.montant; anonM[cle(o)] += o.montant; }
       }
       else if (o.sens === 'D') { totD += o.montant; dep.push(o); }
     });
-    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id); return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], rang: rang[id], modes: mo[id] }; });
+    // Promesses restant à verser : le membre qui n'a encore rien donné figure aussi, à sa place dans l'ordre d'enregistrement
+    var pr = promessesRubrique(st, r.id, date, from), totP = 0;
+    Object.keys(pr).forEach(function (id) {
+      if (!pr[id].reste) return; totP += pr[id].reste;
+      var t0 = saisieOp(pr[id].items[0].p), av = ops.filter(function (o) { return saisieOp(o) < t0; }).length, rp = isNaN(t0) ? ops.length + 0.5 : av - 0.5;
+      if (parM[id] !== undefined) { if (rp < rang[id]) rang[id] = rp; return; }
+      parM[id] = 0; mo[id] = { E: 0, OM: 0, CH: 0, AR: 0 }; rang[id] = rp;
+    });
+    var lignes = Object.keys(parM).map(function (id) { var m = membre(st, id), p = pr[id] ? pr[id].reste : 0; return { nom: m ? m.nom : 'Adhérent supprimé', montant: parM[id], prom: p, total: parM[id] + p, rang: rang[id], modes: mo[id] }; });
     // Par défaut, dans l'ordre où les contributions ont été enregistrées (premier versement de chacun)
-    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.montant - a.montant || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang; });
+    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.total - a.total || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang; });
     var init = (tout && r.type === 'affecte') ? (r.soldeInitial || 0) : 0;
     var nature = r.liste === 'etat' ? 'etat' : (opts.nature === 'provisoire' || opts.nature === 'definitive' ? opts.nature : (r.ouverte === false ? 'definitive' : 'provisoire'));
-    var nModes = ['E', 'OM', 'AR'].filter(function (k) { return tm[k]; }).length;
+    var nModes = ['E', 'OM', 'CH', 'AR'].filter(function (k) { return tm[k]; }).length;
     return { r: r, date: date, ex: ex, tout: tout, lignes: lignes, anon: anon, anonM: anonM, tm: tm, parMode: nModes > 1, totR: totR, totD: totD, dep: dep, init: init, solde: init + totR - totD,
+      totP: totP, totG: totR + totP,
       budget: (r.budgets || {})[ex.id] || 0, def: nature === 'definitive', nature: nature, glob: r.collecte === 'globale',
       collectes: (function () { var m = {}; ops.forEach(function (o) { if (o.sens === 'R') m[o.date] = (m[o.date] || 0) + o.montant; }); return Object.keys(m).sort().map(function (k) { return { date: k, montant: m[k] }; }); })() };
   }
-  function modesTexte(tm) { return [['OM', 'Orange Money'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return tm[k[0]]; }).map(function (k) { return k[1] + ' ' + xaf(tm[k[0]]); }).join(', '); }
+  function modesTexte(tm) { return [['OM', 'Orange Money'], ['E', 'espèces'], ['CH', 'chèques'], ['AR', 'à recevoir']].filter(function (k) { return tm[k[0]]; }).map(function (k) { return k[1] + ' ' + xaf(tm[k[0]]); }).join(', '); }
   var LTIT = { etat: 'ETAT DES CONTRIBUTIONS', provisoire: 'LISTE PROVISOIRE DES CONTRIBUTIONS', definitive: 'LISTE DEFINITIVE DES CONTRIBUTIONS' };
   var LNOM = { etat: 'État ', provisoire: 'Liste provisoire ', definitive: 'Liste définitive ' };
   var LFIC = { etat: 'Etat ', provisoire: 'Liste provisoire ', definitive: 'Liste definitive ' };
@@ -548,13 +589,17 @@ var Core = (function () {
     var body = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, num(l.montant)]; });
     if (d.anon) body.push(['', 'Collecte globale', num(d.anon)]);
     if (d.glob) { if (d.collectes.length) blocks.push({ t: 'table', caption: 'Collectes', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Date de la collecte', 'Montant (XAF)'], body: d.collectes.map(function (c, i) { return [pad(i + 1), frDate(c.date), num(c.montant)]; }), foot: ['', 'Total collecté', num(d.totR)] }); else blocks.push(P([T('Aucune collecte enregistrée à ce jour.')])); }
-    else if (body.length && d.parMode) {
-      var ks = ['E', 'OM', 'AR'].filter(function (k) { return d.tm[k]; }), lib = { E: 'Espèces', OM: 'Orange Money', AR: 'À recevoir' }, cel = function (v) { return v ? num(v) : ''; };
-      var bodyM = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(ks.map(function (k) { return cel(l.modes[k]); })).concat([num(l.montant)]); });
-      if (d.anon) bodyM.push(['', 'Collecte globale'].concat(ks.map(function (k) { return cel(d.anonM[k]); })).concat([num(d.anon)]));
-      var wM = ks.length === 3 ? [0.07, 0.37, 0.14, 0.15, 0.13, 0.14] : [0.08, 0.44, 0.15, 0.16, 0.17];
-      blocks.push({ t: 'table', caption: 'Contributions', widths: wM, align: ['center', 'left'].concat(ks.map(function () { return 'right'; })).concat(['right']),
-        head: ['N°', 'Noms et prénoms'].concat(ks.map(function (k) { return lib[k]; })).concat(['Total']), body: bodyM, foot: ['', 'Total collecté'].concat(ks.map(function (k) { return num(d.tm[k]); })).concat([num(d.totR)]) });
+    else if (body.length && (d.parMode || d.totP)) {
+      var ks = ['E', 'OM', 'CH', 'AR'].filter(function (k) { return d.tm[k]; }), lib = { E: 'Espèces', OM: 'Orange Money', CH: 'Chèques', AR: 'À recevoir' }, cel = function (v) { return v ? num(v) : ''; };
+      var colsV = d.parMode ? ks : ['V'], nC = colsV.length + (d.totP ? 2 : 1);
+      var vals = function (modes, v) { return d.parMode ? ks.map(function (k) { return cel(modes[k]); }) : [cel(v)]; };
+      var bodyM = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(vals(l.modes, l.montant)).concat(d.totP ? [cel(l.prom)] : []).concat([num(l.total)]); });
+      if (d.anon) bodyM.push(['', 'Collecte globale'].concat(vals(d.anonM, d.anon)).concat(d.totP ? [''] : []).concat([num(d.anon)]));
+      var wC = nC <= 3 ? 0.16 : nC === 4 ? 0.14 : nC === 5 ? 0.125 : 0.11;
+      var wM = !d.totP && nC === 4 ? [0.07, 0.37, 0.14, 0.15, 0.13, 0.14] : !d.totP && nC === 3 ? [0.08, 0.44, 0.15, 0.16, 0.17] : [0.07, 1 - 0.07 - nC * wC].concat(Array(nC).fill(wC));
+      blocks.push({ t: 'table', caption: 'Contributions', widths: wM, align: ['center', 'left'].concat(Array(nC).fill('right')), fs: nC >= 6 ? 8.5 : undefined,
+        head: ['N°', 'Noms et prénoms'].concat(d.parMode ? ks.map(function (k) { return lib[k]; }) : ['Versé']).concat(d.totP ? ['Promesse'] : []).concat(['Total']), body: bodyM,
+        foot: ['', d.totP ? 'Total' : 'Total collecté'].concat(d.parMode ? ks.map(function (k) { return num(d.tm[k]); }) : [num(d.totR)]).concat(d.totP ? [num(d.totP)] : []).concat([num(d.totG)]) });
     }
     else if (body.length) blocks.push({ t: 'table', caption: 'Contributions', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Noms et prénoms', 'Montant (XAF)'], body: body, foot: ['', 'Total collecté', num(d.totR)] });
     else blocks.push(P([T('Aucune contribution enregistrée à ce jour.')]));
@@ -566,7 +611,11 @@ var Core = (function () {
     var items = [];
     if (d.def && d.init) items.push({ level: 0, runs: [T('Solde reporté : '), T(xaf(d.init), { b: true })] });
     if (!d.glob) items.push({ level: 0, runs: [T('Nombre de contributeurs : '), T(String(d.lignes.length), { b: true })] });
-    items.push({ level: 0, runs: [T('Total collecté : '), T(xaf(d.totR), { b: true })].concat(d.parMode ? [T(' (' + modesTexte(d.tm) + ')')] : []) });
+    items.push({ level: 0, runs: [T(d.totP ? 'Total reçu : ' : 'Total collecté : '), T(xaf(d.totR), { b: true })].concat(d.parMode ? [T(' (' + modesTexte(d.tm) + ')')] : []) });
+    if (d.totP) {
+      items.push({ level: 0, runs: [T('Promesses restant à verser : '), T(xaf(d.totP), { b: true })] });
+      items.push({ level: 0, runs: [T('Total général, promesses comprises : '), T(xaf(d.totG), { b: true })] });
+    }
     if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
       items.push({ level: 0, runs: [T('Total dépensé : '), T(xaf(d.totD), { b: true })] });
@@ -627,14 +676,16 @@ var Core = (function () {
     out.push('');
     if (d.glob) { if (d.collectes.length) d.collectes.forEach(function (c, i) { out.push((i + 1) + '. ' + frDate(c.date) + ' : ' + num(c.montant)); }); else out.push('Aucune collecte enregistrée à ce jour.'); }
     else {
-      var mt = function (m) { var p = [['OM', 'OM'], ['E', 'espèces'], ['AR', 'à recevoir']].filter(function (k) { return m[k[0]]; }); return !d.parMode ? '' : p.length === 1 ? ' (' + p[0][1] + ')' : ' (' + p.map(function (k) { return k[1] + ' ' + num(m[k[0]]); }).join(' + ') + ')'; };
-      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + num(l.montant) + mt(l.modes)); });
+      var mt = function (m) { var p = [['OM', 'OM'], ['E', 'espèces'], ['CH', 'chèque'], ['AR', 'à recevoir']].filter(function (k) { return m[k[0]]; }); return !d.parMode || !p.length ? '' : p.length === 1 ? ' (' + p[0][1] + ')' : ' (' + p.map(function (k) { return k[1] + ' ' + num(m[k[0]]); }).join(' + ') + ')'; };
+      var pm = function (l) { return l.prom ? (l.montant ? ' + ' : '') + num(l.prom) + ' promesse' : ''; };
+      if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + (l.montant || !l.prom ? num(l.montant) + mt(l.modes) : '') + pm(l)); });
       else out.push('Aucune contribution enregistrée à ce jour.');
       if (d.anon) out.push('Collecte globale : ' + num(d.anon));
     }
     out.push('');
-    if (d.parMode) [['OM', 'Total Orange Money'], ['E', 'Total espèces'], ['AR', 'Total à recevoir']].forEach(function (k) { if (d.tm[k[0]]) out.push('*' + k[1] + ' : ' + xaf(d.tm[k[0]]) + '*'); });
-    out.push('*Total collecté : ' + xaf(d.totR) + '*');
+    if (d.parMode) [['OM', 'Total Orange Money'], ['E', 'Total espèces'], ['CH', 'Total chèques'], ['AR', 'Total à recevoir']].forEach(function (k) { if (d.tm[k[0]]) out.push('*' + k[1] + ' : ' + xaf(d.tm[k[0]]) + '*'); });
+    if (d.totP) out.push('*Total reçu : ' + xaf(d.totR) + '*', '*Total promesses : ' + xaf(d.totP) + '*', '*Total général : ' + xaf(d.totG) + '*');
+    else out.push('*Total collecté : ' + xaf(d.totR) + '*');
     if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
@@ -720,11 +771,15 @@ var Core = (function () {
       if (x.rubriqueId !== rid) return;
       var p = rel[x.membreId] || { n: 0, date: '' }; p.n++; if (x.date >= p.date) { p.date = x.date; p.canal = x.canal; } rel[x.membreId] = p;
     });
-    var et = etapeRelance(r);
+    var et = etapeRelance(r, null, st, r.culte ? 'culte' : null);
+    // Rubrique contribuée le jour du culte : ceux qui ont une promesse à verser, et, tant que le culte est à venir, ceux qui n'ont rien donné
+    var pr = r.culte ? promessesRubrique(st, rid) : {}, etP = r.culte ? etapeRelance(r, null, st, 'promesse') : null, avant = !r.culte || !!prochainEvenement(r);
     return st.membres.filter(function (m) { return !m.exempt; }).map(function (m) {
-      var v = tot[m.id] || 0, rl = rel[m.id] || null;
-      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
-    }).filter(function (x) { return !x.verse || (r.taux && x.verse < r.taux); })
+      var v = tot[m.id] || 0, rl = rel[m.id] || null, q = pr[m.id];
+      if (q && q.reste > 0) return { m: m, verse: v, promis: q.promis, reste: q.reste, motif: 'promesse', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(etP && rl.date < etP.date) };
+      if (!avant || !(!v || (r.taux && v < r.taux))) return null;
+      return { m: m, verse: v, reste: r.taux ? Math.max(0, r.taux - v) : 0, motif: r.culte ? 'culte' : 'contribution', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
+    }).filter(Boolean)
       .sort(function (a, b) { return (b.aFaire ? 1 : 0) - (a.aFaire ? 1 : 0) || byName(a.m, b.m); });
   }
   /* Relances prévues : nombre de jours avant le délai (14 et 3 par défaut). */
@@ -735,27 +790,33 @@ var Core = (function () {
   function prochainEvenement(r, date) { date = date || today(); return evenements(r).filter(function (e) { return e.date >= date; })[0] || null; }
   /* Relances prévues, en jours avant l'échéance (0 = le jour même) : le délai de contribution s'il est fixé,
      sinon chacune des dates de l'événement. */
-  function datesRelance(r) {
+  /* Rubrique contribuée le jour du culte : relances avant chaque culte, puis, avec st, avant l'échéance des promesses non soldées. */
+  function datesRelance(r, st) {
     var js = (r.relances || RELANCES_DEFAUT).filter(function (n) { return n >= 0; }).sort(function (a, b) { return b - a; });
-    var refs = r.delai ? [{ date: r.delai, lib: '', delai: true }] : evenements(r), out = [];
-    refs.forEach(function (rf) { js.forEach(function (n, i) { out.push({ n: i + 1, jours: n, date: joursAvant(rf.date, n), ref: rf.date, lib: rf.lib || '', delai: !!rf.delai }); }); });
+    var refs = r.culte ? evenements(r).map(function (e) { return { date: e.date, lib: e.lib || '', kind: 'culte' }; }) : r.delai ? [{ date: r.delai, lib: '', delai: true }] : evenements(r), out = [];
+    if (r.culte && st) {
+      var vu = {}, pr = promessesRubrique(st, r.id, '9999-12-31');
+      Object.keys(pr).forEach(function (k) { var m = membre(st, k); if (!m || m.exempt) return; pr[k].items.forEach(function (it) { if (it.reste > 0 && !vu[it.echeance]) { vu[it.echeance] = 1; refs.push({ date: it.echeance, lib: '', kind: 'promesse' }); } }); });
+      refs.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    }
+    refs.forEach(function (rf) { js.forEach(function (n, i) { out.push({ n: i + 1, jours: n, date: joursAvant(rf.date, n), ref: rf.date, lib: rf.lib || '', delai: !!rf.delai, kind: rf.kind || 'contribution' }); }); });
     return out;
   }
   /* Relance en cours : la dernière date prévue déjà atteinte, tant que son échéance n'est pas dépassée. */
-  function etapeRelance(r, date) {
+  function etapeRelance(r, date, st, kind) {
     date = date || today(); var e = null;
-    datesRelance(r).forEach(function (x) { if (x.ref >= date && x.date <= date && (!e || x.date >= e.date)) e = x; });
+    datesRelance(r, st).forEach(function (x) { if ((!kind || x.kind === kind) && x.ref >= date && x.date <= date && (!e || x.date >= e.date)) e = x; });
     return e;
   }
   /* Rendez-vous d'agenda des relances prévues à venir : 8 h 00 (heure de Douala, UTC+1), notification à l'heure du rendez-vous. */
   function agendaRelances(st, rid, url) {
     var r = rub(st, rid), auj = today(), avant8h = new Date().getHours() < 8;
     // Seulement les relances encore à venir : celle du jour n'est gardée qu'avant 8 h
-    return datesRelance(r).filter(function (x) { return x.date > auj || (x.date === auj && avant8h); }).map(function (x) {
-      var d = x.date.replace(/-/g, '');
-      return { n: x.n, date: x.date, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + x.n + '-' + d + '@lb-ach',
-        titre: (x.n === 1 ? '1re' : x.n + 'e') + ' relance : ' + r.nom + (x.delai ? '' : ' (échéance du ' + frDate(x.ref) + ')'),
-        texte: (x.delai ? 'Clôture des contributions le ' + frDate(r.delai) : 'Échéance' + (x.lib ? ' « ' + x.lib + ' »' : '') + ' le ' + frDate(x.ref)) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
+    return datesRelance(r, st).filter(function (x) { return x.date > auj || (x.date === auj && avant8h); }).map(function (x) {
+      var d = x.date.replace(/-/g, ''), pm = x.kind === 'promesse', ord = x.n === 1 ? '1re' : x.n + 'e';
+      return { n: x.n, date: x.date, kind: x.kind, debut: d + 'T070000Z', fin: d + 'T071500Z', uid: 'relance-' + r.id + '-' + (pm ? 'p' : '') + x.n + '-' + d + '@lb-ach',
+        titre: pm ? ord + ' relance des promesses : ' + r.nom + ' (échéance du ' + frDate(x.ref) + ')' : ord + ' relance : ' + r.nom + (x.delai ? '' : x.kind === 'culte' ? ' (culte du ' + frDate(x.ref) + ')' : ' (échéance du ' + frDate(x.ref) + ')'),
+        texte: (pm ? 'Promesses attendues au plus tard le ' + frDate(x.ref) : x.delai ? 'Clôture des contributions le ' + frDate(r.delai) : (x.kind === 'culte' ? 'Culte' : 'Échéance') + (x.lib ? ' « ' + x.lib + ' »' : '') + ' le ' + frDate(x.ref)) + '. Ouvrir LB ACH, rubrique « ' + r.nom + ' », partie Relance.' + (url ? ' ' + url : '') };
     });
   }
   /* Fichier agenda : un événement de 8 h par entrée, avec une alerte à l'heure ; rrule pour un rappel annuel. */
@@ -777,7 +838,7 @@ var Core = (function () {
   /* Rubriques dont une relance prévue est atteinte et qui ont encore des membres à relancer pour celle-ci. */
   function relancesAFaire(st, date) {
     return rubsOrdered(st).filter(function (r) { return r.ouverte !== false && !r.vente && !r.divers && !r.anniv && r.collecte !== 'globale'; }).map(function (r) {
-      var e = etapeRelance(r, date); if (!e) return null;
+      var e = etapeRelance(r, date, st); if (!e) return null;
       var n = aRelancer(st, r.id).filter(function (x) { return x.aFaire; }).length;
       return n ? { r: r, etape: e, n: n } : null;
     }).filter(Boolean);
@@ -796,12 +857,52 @@ var Core = (function () {
     var map = { 'ô': 'o', 'ê': 'e', 'â': 'a', 'î': 'i', 'û': 'u', 'ç': 'c', 'ë': 'e', 'ï': 'i', 'Ô': 'O', 'Ê': 'E', 'Â': 'A', 'Î': 'I', 'Û': 'U', 'È': 'E', 'À': 'A', '«': '"', '»': '"', '’': "'", '\u00a0': ' ', '\u202f': ' ' };
     return String(t).replace(/«\s*/g, '"').replace(/\s*»/g, '"').replace(/[ôêâîûçëïÔÊÂÎÛÈÀ’\u00a0\u202f]/g, function (c) { return map[c]; });
   }
+  /* « de l'Opération construction », ou « de la contribution « Retraite » » pour un nom qui ne commence pas par une voyelle. */
+  var VOY = /^[aeiouyhàâäéèêëîïôöûüAEIOUYHÀÂÄÉÈÊËÎÏÔÖÛÜ]/;
+  function deRub(r) { return VOY.test(r.nom) ? 'de l\'' + r.nom : 'de la contribution « ' + r.nom + ' »'; }
+  function pourRub(r) { return VOY.test(r.nom) ? 'pour l\'' + r.nom : 'pour la contribution « ' + r.nom + ' »'; }
+  /* « La clôture de l'Opération construction pour l'année 2026 » ; le libellé de la date dit de quelle phase il s'agit. */
+  function sujetCulte(r, ev) {
+    var lib = (ev.lib || '').trim().replace(/^(la|le|les)\s+/i, '').replace(/^l'/i, '');
+    return (lib ? 'La ' + lib.charAt(0).toLowerCase() + lib.slice(1) + ' ' + deRub(r) : 'La contribution « ' + r.nom + ' »') + ' pour l\'année ' + ev.date.slice(0, 4);
+  }
+  function phraseCulte(r, gras) {
+    var g = function (t) { return gras ? '*' + t + '*' : t; }, ev = prochainEvenement(r);
+    if (!ev) return phraseDelai(r, gras);
+    return sujetCulte(r, ev) + (ev.date === today() ? ' a lieu aujourd\'hui, ' + g(dateJour(ev.date)) + ', au culte.' : ' aura lieu le ' + g(dateJour(ev.date)) + ', au culte.');
+  }
+  /* Rappel d'une promesse : quand elle a été faite, ce qui a été reçu depuis, ce qui reste et pour quand. */
+  function lignesPromesse(st, r, mid, g) {
+    var q = promessesRubrique(st, r.id)[mid]; if (!q || !q.reste) return [];
+    var its = q.items.filter(function (it) { return it.reste > 0; }), it0 = its[0], ev = evenements(r).filter(function (e) { return e.date === it0.p.date; })[0];
+    var promis = its.reduce(function (a, it) { return a + it.p.montant; }, 0), deja = promis - q.reste, ech = longDate(it0.echeance), l = [];
+    if (its.length > 1) l.push('Vous avez fait des promesses ' + pourRub(r) + ' pour un total de ' + xaf(promis) + '.');
+    else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', le ' + dateJour(ev.date) + ', vous avez fait une promesse de ' + xaf(promis) + '.');
+    else l.push('Le ' + dateJour(it0.p.date) + ' ' + it0.p.date.slice(0, 4) + ', vous avez fait une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
+    if (deja > 0) l.push('Sauf erreur de notre part, nous en avons déjà reçu ' + xaf(deja) + '. Il reste ' + g(xaf(q.reste)) + ', attendus au plus tard le ' + g(ech) + '.');
+    else l.push(its.length > 1 ? 'Sauf erreur de notre part, nous ne les avons pas encore reçues. Elles sont attendues au plus tard le ' + g(ech) + '.' : 'Sauf erreur de notre part, nous ne l\'avons pas encore reçue. Elle est attendue au plus tard le ' + g(ech) + '.');
+    return l;
+  }
   /* Message privé de relance, au nom de l'adhérent. */
   function messageRelance(st, rid, mid, sms) {
     var r = rub(st, rid), m = membre(st, mid), x = aRelancer(st, rid).filter(function (y) { return y.m.id === mid; })[0] || { verse: 0 };
     // Le président du bureau en cours est salué par sa fonction ; le reste du message est le même
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
-    var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',', phraseDelai(r, !sms)];
+    var g = function (t) { return sms ? t : '*' + t + '*'; }, n = numeroOM(st), preuve = sms ? 'Après le transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après le transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.';
+    var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ','], t;
+    if (x.motif === 'promesse') {
+      l = l.concat(lignesPromesse(st, r, mid, g));
+      l.push(n ? 'Vous pouvez verser ce montant par Orange Money au ' + g(n) + ', frais de retrait inclus, ou le remettre au trésorier.' : 'Merci de le remettre au trésorier.');
+      if (n) l.push(preuve);
+      l.push('Le Trésorier, ' + nomTresorier(st)); t = l.join('\n'); return sms ? gsm7(t) : t;
+    }
+    if (r.culte && prochainEvenement(r)) {
+      l.push(phraseCulte(r, !sms));
+      l.push(n ? 'Si vous êtes absent, vous pouvez envoyer votre contribution par Orange Money au ' + g(n) + ', frais de retrait inclus, ou la remettre au trésorier avant le culte.' : 'Si vous êtes absent, merci de remettre votre contribution au trésorier avant le culte.');
+      if (n) l.push(preuve);
+      l.push('Le Trésorier, ' + nomTresorier(st)); t = l.join('\n'); return sms ? gsm7(t) : t;
+    }
+    l.push(phraseDelai(r, !sms));
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
     l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms));
@@ -812,6 +913,7 @@ var Core = (function () {
   /* Rappel pour le groupe, avec ou sans les noms. */
   function texteRappel(st, rid, opts) {
     opts = opts || {};
+    if ((rub(st, rid) || {}).culte) { var tc = rappelCulte(st, rub(st, rid), opts); if (tc) return tc; }
     var r = rub(st, rid), list = aRelancer(st, rid, opts), ech = r.delai || (prochainEvenement(r) || {}).date, passe = ech && ech < today(), out = [];
     out.push('*RAPPEL*'); out.push('*' + caps(r.nom) + '*'); out.push(st.config.chapelle); out.push('');
     out.push(phraseDelai(r, true));
@@ -829,6 +931,38 @@ var Core = (function () {
     return out.join('\n');
   }
 
+  /* Rappel pour le groupe d'une rubrique contribuée le jour du culte : avant le culte, l'annonce ; ensuite, les promesses à verser. */
+  function phaseCulte(st, r) {
+    var ev = prochainEvenement(r), etC = etapeRelance(r, null, st, 'culte');
+    var dus = aRelancer(st, r.id).filter(function (x) { return x.motif === 'promesse'; });
+    return ev && (etC || !dus.length) ? 'culte' : dus.length ? 'promesse' : ev ? 'culte' : '';
+  }
+  function rappelCulte(st, r, opts) {
+    var ph = phaseCulte(st, r); if (!ph) return '';
+    var n = numeroOM(st), out = ['*RAPPEL*', '*' + caps(r.nom) + '*', st.config.chapelle, ''];
+    if (ph === 'culte') {
+      out.push(phraseCulte(r, true));
+      if (n) out.push('Les membres qui seront absents peuvent envoyer leur contribution par Orange Money au *' + n + '*, frais de retrait inclus, ou la remettre au trésorier avant le culte.', 'Après le transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
+      else out.push('Les membres qui seront absents sont priés de remettre leur contribution au trésorier avant le culte.');
+    } else {
+      var dus = aRelancer(st, r.id).filter(function (x) { return x.motif === 'promesse'; }), pr = promessesRubrique(st, r.id), its = [];
+      dus.forEach(function (x) { pr[x.m.id].items.forEach(function (it) { if (it.reste > 0) its.push(it); }); });
+      var auj = today(), echs = its.map(function (it) { return it.echeance; }).sort(), ech = echs.filter(function (d) { return d >= auj; })[0] || echs[echs.length - 1];
+      var jours = its.map(function (it) { return it.p.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }), ev = jours.length === 1 ? evenements(r).filter(function (e) { return e.date === jours[0]; })[0] : null;
+      out.push((ev ? 'Les promesses faites lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', le ' + dateJour(ev.date) + ',' : 'Les promesses faites ' + pourRub(r)) + ' sont attendues au plus tard le *' + longDate(ech) + '*.');
+      if (opts.noms) {
+        out.push('', 'Sauf erreur de notre part, il reste à verser :');
+        dus.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + ' : ' + num(x.reste)); });
+        out.push('');
+      } else out.push('Les membres qui ont fait une promesse sont priés de la verser avant cette date.');
+      if (n) out.push('Versement possible par Orange Money au *' + n + '*, frais de retrait inclus, ou auprès du trésorier.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
+      else out.push('Versement auprès du trésorier.');
+      out.push('Merci à tous ceux qui ont déjà honoré leur promesse.');
+    }
+    out.push('', 'Le Trésorier', nomTresorier(st));
+    return out.join('\n');
+  }
+
   function bilanRubrique(st, r, date) {
     date = date || today();
     var e = exerciceAt(st, date) || exCourant(st), debut = r.periode === 'duree' ? st.config.dateInitial : e.debut, t = totaux(st, r, debut, date);
@@ -841,13 +975,13 @@ var Core = (function () {
   var ENVOI_OM = { taux: 0.2, fixe: 4 }; // frais d'envoi Orange Money : 0,2 % + 4 F (250 500 F : 505 F)
   function fraisEnvoi(st, montant) { return montant > 0 ? Math.round(montant * ENVOI_OM.taux / 100 + ENVOI_OM.fixe) : 0; }
   function prepRemise(st, r, mode, fraisAffiches) {
-    var b = bilanRubrique(st, r), inOM = 0, inE = 0, inAR = 0, prov = 0, dOM = 0, dE = 0, auj = today();
+    var b = bilanRubrique(st, r), inOM = 0, inE = 0, inAR = 0, inCH = 0, prov = 0, dOM = 0, dE = 0, dCH = 0, auj = today();
     st.operations.forEach(function (o) {
       if (o.rubriqueId !== r.id || !valid(st, o) || o.date < b.debut || o.date > auj) return;
-      if (o.sens === 'R') { if (o.mode === 'OM') { inOM += o.montant; prov += o.fraisRetenus !== undefined ? o.fraisRetenus : o.sansFrais ? 0 : fraisRetrait(st, o.montant); } else if (o.mode === 'AR') inAR += o.montant; else inE += o.montant; }
-      else if (o.sens === 'D') { if (o.mode === 'OM') dOM += o.montant; else dE += o.montant; }
+      if (o.sens === 'R') { if (o.mode === 'OM') { inOM += o.montant; prov += o.fraisRetenus !== undefined ? o.fraisRetenus : o.sansFrais ? 0 : fraisRetrait(st, o.montant); } else if (o.mode === 'AR') inAR += o.montant; else if (o.mode === 'CH') inCH += o.montant; else inE += o.montant; }
+      else if (o.sens === 'D') { if (o.mode === 'OM') dOM += o.montant; else if (o.mode === 'CH') dCH += o.montant; else dE += o.montant; }
     });
-    var O = Math.max(0, inOM - dOM), E = Math.max(0, inE - dE), P = inOM ? Math.round(prov * O / inOM) : 0, res = { O: O, E: E, P: P, AR: inAR, mode: mode, rien: !O && !E };
+    var O = Math.max(0, inOM - dOM), E = Math.max(0, inE - dE), P = inOM ? Math.round(prov * O / inOM) : 0, CH = Math.max(0, inCH - dCH), res = { O: O, E: E, P: P, AR: inAR, CH: CH, mode: mode, rien: !O && !E && !CH };
     var tr = tauxFraisOM(st) / 100, fr = fixeFraisOM(st), te = ENVOI_OM.taux / 100, fe = ENVOI_OM.fixe, fa = fraisAffiches > 0 ? fraisAffiches : 0;
     if (mode === 'especes') { res.W = O ? Math.floor((O + P - fr) / (1 + tr)) : 0; res.fraisRetrait = O ? O + P - res.W : 0; res.remis = res.W + E; }
     else {
@@ -942,6 +1076,13 @@ var Core = (function () {
         : { t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot)] });
     }
     if (!ops.length) blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
+    // Promesses faites le jour du culte : montant promis et ce qui reste à verser
+    var pms = []; promessesMembre(st, m.id).forEach(function (y) { y.x.items.forEach(function (it) { pms.push([y.r.nom, frDate(it.p.date), num(it.p.montant), num(it.reste)]); }); });
+    if (pms.length) {
+      var pmT = promessesMembre(st, m.id).reduce(function (a, y) { return { p: a.p + y.x.promis, r: a.r + y.x.reste }; }, { p: 0, r: 0 });
+      blocks.push(gap(2));
+      blocks.push({ t: 'table', caption: 'Promesses', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Promis (XAF)', 'Reste (XAF)'], body: pms, rouge: 3, foot: ['Total', '', num(pmT.p), num(pmT.r)] });
+    }
     var vm = ventesMembre(st, m.id);
     if (vm.length) {
       var tv = { du: 0, paye: 0, reste: 0 };
@@ -976,7 +1117,7 @@ var Core = (function () {
     blocks.push(gap(3));
     var items = [{ level: 0, runs: [T('Solde en caisse : '), T(xaf(caisse), { b: true })] },
       { level: 1, runs: [T('en espèces : '), T(xaf(soldeMode(st, 'E', date)))] },
-      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; }));
+      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(soldeMode(st, 'CH', date) ? [{ level: 1, runs: [T('en chèques à remettre : '), T(xaf(soldeMode(st, 'CH', date)))] }] : []).concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; }));
     if (fa.length) {
       items.push({ level: 0, runs: [T((fa.some(function (x) { return x.rub.vente; }) ? 'Fonds affectés et ventes d\'articles' : 'Fonds affectés') + ' compris dans ce solde :')] });
       fa.forEach(function (x) { items.push({ level: 1, runs: [T(x.rub.nom + ' : '), T(xaf(x.solde))] }); });
@@ -1540,7 +1681,7 @@ var Core = (function () {
     blocks.push({ t: 'bullets', items: [
       { level: 0, runs: [T('Solde en caisse : '), T(xaf(caisse), { b: true })] },
       { level: 1, runs: [T('en espèces : '), T(xaf(soldeMode(st, 'E', date)))] },
-      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; })) });
+      { level: 1, runs: [T('sur Orange Money : '), T(xaf(soldeMode(st, 'OM', date)))] }].concat(soldeMode(st, 'CH', date) ? [{ level: 1, runs: [T('en chèques à remettre : '), T(xaf(soldeMode(st, 'CH', date)))] }] : []).concat(aRecevoir(st, date).map(function (x) { return { level: 1, runs: [T('à recevoir de ' + x.det + ' : '), T(xaf(x.montant))] }; })) });
     blocks.push({ t: 'h', num: 'II.', text: 'Fonds affectés' });
     if (fa.length) {
       var it = fa.map(function (x) { return { level: 0, runs: [T(x.rub.nom + ' : '), T(xaf(x.solde), { b: true })] }; });
@@ -1591,6 +1732,7 @@ var Core = (function () {
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,
+    promessesRubrique: promessesRubrique, promessesMembre: promessesMembre, echeancePromesse: echeancePromesse, delaiPromesse: delaiPromesse, dateJour: dateJour, moisApres: moisApres, phaseCulte: phaseCulte, sujetCulte: sujetCulte,
     toHtml: toHtml, toPdf: toPdf, toDocx: toDocx, parseListe: parseListe, matchMembre: matchMembre, parseSaisie: parseSaisie, motsEnChiffres: motsEnChiffres, phon: phon, passation: passation, seanceCouvrant: seanceCouvrant
   };
 })();

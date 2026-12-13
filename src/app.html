@@ -989,7 +989,7 @@ nav button.on { color: var(--accent); }
             '<div class="evt-ph"' + (r.culte ? '' : ' hidden') + '>' + segCtl('r-evp' + i, ph, [['inter', 'Session intermédiaire'], ['cloture', 'Clôture']]) + '</div></div>';
         }).join('') + (n < 4 ? '<button type="button" class="btn sm" data-act="evt-plus">Ajouter une autre date</button>' : '') + '</div>';
       })() +
-      '<div class="grid2"><label>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
+      '<div class="grid2"><label id="r-delai-wrap"' + (r.culte ? ' hidden' : '') + '>Délai de contribution<input type="date" id="r-delai" value="' + E(r.delai || '') + '"></label><label>Attendu par membre<input id="r-taux" inputmode="numeric" value="' + (r.taux || '') + '" placeholder="Aucun"></label></div>' +
       (function () { var rl = r.relances || [14, 3]; return '<div class="fld"><span class="fl">Relances prévues (jours avant l\'échéance, 0 = le jour même)</span><div class="grid3">' + [0, 1, 2].map(function (i) { return '<label>' + (i ? (i + 1) + 'e' : '1re') + '<input id="r-rel' + i + '" inputmode="numeric" value="' + (rl[i] != null ? rl[i] : '') + '" placeholder="Aucune"></label>'; }).join('') + '</div><p class="muted">L\'échéance est le délai de contribution, ou à défaut chaque date de l\'événement.</p></div>'; })()) +
       '<label>Montant habituel (facultatif, proposé à la saisie)<input id="r-md" inputmode="numeric" value="' + (r.montantDefaut || '') + '" placeholder="Aucun"></label>' +
       '<label>Solde reporté à l\'ouverture (fonds affecté seulement)<input id="r-si" inputmode="numeric" value="' + (r.soldeInitial || '') + '" placeholder="0"></label>' +
@@ -2146,7 +2146,12 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
     else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
     else if (t.id === 'r-sd') { var ew = $('#r-evt-wrap'); if (ew) ew.hidden = t.value === 'non'; }
-    else if (t.id === 'r-cul') { var cu = t.value === 'oui', cw = $('#r-cul-wrap'), cf = t.closest('form'); if (cw) cw.hidden = !cu; if (cf) { cf.querySelectorAll('.evt-ph').forEach(function (x) { x.hidden = !cu; }); cf.querySelectorAll('.evt-lib').forEach(function (x) { x.hidden = cu; }); } }
+    else if (t.id === 'r-cul') {
+      var cu = t.value === 'oui', cw = $('#r-cul-wrap'), cf = t.closest('form'), dw = $('#r-delai-wrap'), dl = $('#r-delai'), e0 = $('#r-evt0');
+      if (cw) cw.hidden = !cu; if (dw) dw.hidden = cu;
+      if (cu && dl && dl.value && e0 && !e0.value) { e0.value = dl.value; dl.value = ''; toast('La date du ' + C.frDate(e0.value) + ' est passée dans « Date ». Choisissez « Session intermédiaire » ou « Clôture ».'); }
+      if (cf) { cf.querySelectorAll('.evt-ph').forEach(function (x) { x.hidden = !cu; }); cf.querySelectorAll('.evt-lib').forEach(function (x) { x.hidden = cu; }); }
+    }
     else if (t.id === 'vt-paye') { var vpw = $('#vt-pay-wrap'); if (vpw) vpw.hidden = t.value !== 'oui'; }
     else if (t.id === 'e-nat') { ui.etat.nature = t.value; if (ui.sheet) renderSheet(); else render(); }
     else if (t.id === 'e-taux') { var rt = C.rub(S, t.dataset.rub); if (rt) { rt.taux = amountIn(t.value); save(); toast(rt.taux ? 'Montant attendu par membre : ' + C.xaf(rt.taux) : 'Montant attendu retiré'); } }
@@ -2226,10 +2231,11 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (k === 'Rub') {
       var rn = v('#r-nom').trim(); if (!rn) return;
+      if (v('#r-sd') !== 'non' && v('#r-cul') === 'oui' && ![0, 1, 2, 3].some(function (i) { return v('#r-evt' + i); })) { toast('Indiquez la date du culte dans « Date ».'); var e0 = $('#r-evt0'); if (e0) e0.focus(); return; }
       var r = id ? C.rub(S, id) : null;
       if (!r) { r = { id: C.uid(), budgets: {}, ordre: S.rubriques.length }; S.rubriques.push(r); }
       r.nom = rn; r.type = v('#r-type'); if (v('#r-div') === 'oui' && r.type !== 'affecte') r.divers = true; else delete r.divers;
-      var partAvant = r.part; if (r.anniv) { r.fetesCotisent = v('#r-fc') === 'oui'; r.part = amountIn(v('#r-part')); } r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.culte = v('#r-cul') === 'oui'; if (r.culte) r.delaiPromesse = Number(v('#r-dp')) || 1; else { delete r.culte; delete r.delaiPromesse; }
+      var partAvant = r.part; if (r.anniv) { r.fetesCotisent = v('#r-fc') === 'oui'; r.part = amountIn(v('#r-part')); } r.detail = v('#r-det') === 'oui'; r.ouverte = v('#r-st') !== 'close'; r.soldeInitial = amountIn(v('#r-si')); r.montantDefaut = amountIn(v('#r-md')); r.libDepense = v('#r-ld').replace(/\s+/g, ' ').trim(); r.liste = v('#r-liste') === 'etat' ? 'etat' : 'pd'; r.delai = v('#r-delai') || ''; r.taux = amountIn(v('#r-taux')); r.culte = v('#r-cul') === 'oui' && v('#r-sd') !== 'non'; if (r.culte) { r.delaiPromesse = Number(v('#r-dp')) || 1; r.delai = ''; } else { delete r.culte; delete r.delaiPromesse; }
       r.evenements = [0, 1, 2, 3].map(function (i) { var ph = r.culte ? v('#r-evp' + i) : ''; return { date: v('#r-evt' + i) || '', lib: ph === 'inter' ? 'Session intermédiaire' : ph === 'cloture' ? 'Clôture' : String(v('#r-evl' + i) || '').replace(/\s+/g, ' ').trim() }; }).filter(function (x) { return x.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       if (!r.evenements.length) delete r.evenements; delete r.evenement;
       if (v('#r-sd') === 'non' || r.anniv) r.sansDate = true; else delete r.sansDate;

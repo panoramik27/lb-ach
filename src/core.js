@@ -16,6 +16,8 @@ var Core = (function () {
   function jourDe(iso) { var p = iso.split('-').map(Number); return JOURS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; }
   /* « dimanche 20 décembre », sans l'année. */
   function dateJour(iso) { if (!iso) return ''; var p = iso.split('-').map(Number); return jourDe(iso) + ' ' + (p[2] === 1 ? '1er' : p[2]) + ' ' + MOIS[p[1] - 1]; }
+  /* « dimanche 20 décembre 2026 » */
+  function dateCulte(iso) { return iso ? dateJour(iso) + ' ' + iso.slice(0, 4) : ''; }
   /* Même jour, n mois plus tard (le 31 janvier + 1 mois donne le 28 ou 29 février). */
   function moisApres(iso, n) { var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1 + n, 1)), fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(p[2], fin)); return d.toISOString().slice(0, 10); }
   function grp(n, sep) { var v = Math.round(n || 0); var s = Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep); return (v < 0 ? '-' : '') + s; }
@@ -869,7 +871,7 @@ var Core = (function () {
   function phraseCulte(r, gras) {
     var g = function (t) { return gras ? '*' + t + '*' : t; }, ev = prochainEvenement(r);
     if (!ev) return phraseDelai(r, gras);
-    return sujetCulte(r, ev) + (ev.date === today() ? ' a lieu aujourd\'hui, ' + g(dateJour(ev.date)) + ', au culte.' : ' aura lieu le ' + g(dateJour(ev.date)) + ', au culte.');
+    return sujetCulte(r, ev) + (ev.date === today() ? ' a lieu aujourd\'hui, lors du culte du ' : ' aura lieu lors du culte du ') + g(dateCulte(ev.date)) + '.';
   }
   /* Rappel d'une promesse : quand elle a été faite, ce qui a été reçu depuis, ce qui reste et pour quand. */
   function lignesPromesse(st, r, mid, g) {
@@ -877,8 +879,8 @@ var Core = (function () {
     var its = q.items.filter(function (it) { return it.reste > 0; }), it0 = its[0], ev = evenements(r).filter(function (e) { return e.date === it0.p.date; })[0];
     var promis = its.reduce(function (a, it) { return a + it.p.montant; }, 0), deja = promis - q.reste, ech = longDate(it0.echeance), l = [];
     if (its.length > 1) l.push('Vous avez fait des promesses ' + pourRub(r) + ' pour un total de ' + xaf(promis) + '.');
-    else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', le ' + dateJour(ev.date) + ', vous avez fait une promesse de ' + xaf(promis) + '.');
-    else l.push('Le ' + dateJour(it0.p.date) + ' ' + it0.p.date.slice(0, 4) + ', vous avez fait une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
+    else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ', vous avez fait une promesse de ' + xaf(promis) + '.');
+    else l.push('Le ' + dateCulte(it0.p.date) + ', vous avez fait une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
     if (deja > 0) l.push('Sauf erreur de notre part, nous en avons déjà reçu ' + xaf(deja) + '. Il reste ' + g(xaf(q.reste)) + ', attendus au plus tard le ' + g(ech) + '.');
     else l.push(its.length > 1 ? 'Sauf erreur de notre part, nous ne les avons pas encore reçues. Elles sont attendues au plus tard le ' + g(ech) + '.' : 'Sauf erreur de notre part, nous ne l\'avons pas encore reçue. Elle est attendue au plus tard le ' + g(ech) + '.');
     return l;
@@ -949,7 +951,7 @@ var Core = (function () {
       dus.forEach(function (x) { pr[x.m.id].items.forEach(function (it) { if (it.reste > 0) its.push(it); }); });
       var auj = today(), echs = its.map(function (it) { return it.echeance; }).sort(), ech = echs.filter(function (d) { return d >= auj; })[0] || echs[echs.length - 1];
       var jours = its.map(function (it) { return it.p.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }), ev = jours.length === 1 ? evenements(r).filter(function (e) { return e.date === jours[0]; })[0] : null;
-      out.push((ev ? 'Les promesses faites lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', le ' + dateJour(ev.date) + ',' : 'Les promesses faites ' + pourRub(r)) + ' sont attendues au plus tard le *' + longDate(ech) + '*.');
+      out.push((ev ? 'Les promesses faites lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ',' : 'Les promesses faites ' + pourRub(r)) + ' sont attendues au plus tard le *' + longDate(ech) + '*.');
       if (opts.noms) {
         out.push('', 'Sauf erreur de notre part, il reste à verser :');
         dus.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + ' : ' + num(x.reste)); });

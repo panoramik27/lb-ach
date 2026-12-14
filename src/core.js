@@ -633,9 +633,9 @@ var Core = (function () {
     return /^6\d{8}$/.test(d) ? d.slice(0, 3) + ' ' + d.slice(3, 5) + ' ' + d.slice(5, 7) + ' ' + d.slice(7) : '';
   }
   /* Ligne de paiement des messages privés ; avec le numéro Orange Money, on demande le justificatif en réponse (WhatsApp) ou le SMS de confirmation (SMS). */
-  function ligneVersement(st, g, sms) {
-    var n = numeroOM(st); if (!n) return 'Merci de vous rapprocher du trésorier.';
-    return 'Vous pouvez verser par Orange Money au ' + g(n) + ', frais de retrait inclus, ou vous rapprocher du trésorier.\n' +
+  function ligneVersement(st, g, sms, tu) {
+    var n = numeroOM(st); if (!n) return tu ? 'Merci de te rapprocher du trésorier.' : 'Merci de vous rapprocher du trésorier.';
+    return (tu ? 'Tu peux verser par Orange Money au ' + g(n) + ', frais de retrait inclus, ou te rapprocher du trésorier.\n' : 'Vous pouvez verser par Orange Money au ' + g(n) + ', frais de retrait inclus, ou vous rapprocher du trésorier.\n') +
       (sms ? 'Après un transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après un transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.');
   }
   /* Frais de retrait Orange Money estimés (taux réglable dans Réglages, 1,24 % par défaut : 124 F pour 10 000 F). */
@@ -874,13 +874,14 @@ var Core = (function () {
     return sujetCulte(r, ev) + (ev.date === today() ? ' a lieu aujourd\'hui, lors du culte du ' : ' aura lieu lors du culte du ') + g(dateCulte(ev.date)) + '.';
   }
   /* Rappel d'une promesse : quand elle a été faite, ce qui a été reçu depuis, ce qui reste et pour quand. */
-  function lignesPromesse(st, r, mid, g) {
+  function lignesPromesse(st, r, mid, g, tu) {
     var q = promessesRubrique(st, r.id)[mid]; if (!q || !q.reste) return [];
     var its = q.items.filter(function (it) { return it.reste > 0; }), it0 = its[0], ev = evenements(r).filter(function (e) { return e.date === it0.p.date; })[0];
     var promis = its.reduce(function (a, it) { return a + it.p.montant; }, 0), deja = promis - q.reste, ech = longDate(it0.echeance), l = [];
-    if (its.length > 1) l.push('Vous avez fait des promesses ' + pourRub(r) + ' pour un total de ' + xaf(promis) + '.');
-    else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ', vous avez fait une promesse de ' + xaf(promis) + '.');
-    else l.push('Le ' + dateCulte(it0.p.date) + ', vous avez fait une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
+    var af = tu ? 'tu as fait' : 'vous avez fait';
+    if (its.length > 1) l.push((tu ? 'Tu as fait' : 'Vous avez fait') + ' des promesses ' + pourRub(r) + ' pour un total de ' + xaf(promis) + '.');
+    else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ', ' + af + ' une promesse de ' + xaf(promis) + '.');
+    else l.push('Le ' + dateCulte(it0.p.date) + ', ' + af + ' une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
     if (deja > 0) l.push('Sauf erreur de notre part, nous en avons déjà reçu ' + xaf(deja) + '. Il reste ' + g(xaf(q.reste)) + ', attendus au plus tard le ' + g(ech) + '.');
     else l.push(its.length > 1 ? 'Sauf erreur de notre part, nous ne les avons pas encore reçues. Elles sont attendues au plus tard le ' + g(ech) + '.' : 'Sauf erreur de notre part, nous ne l\'avons pas encore reçue. Elle est attendue au plus tard le ' + g(ech) + '.');
     return l;
@@ -891,23 +892,25 @@ var Core = (function () {
     // Le président du bureau en cours est salué par sa fonction ; le reste du message est le même
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
     var g = function (t) { return sms ? t : '*' + t + '*'; }, n = numeroOM(st), preuve = sms ? 'Après le transfert, merci de faire suivre le SMS de confirmation à ce numéro.' : 'Après le transfert, merci d\'envoyer la capture ou le reçu en réponse à ce message.';
-    var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ','], t;
+    // Entre membres on se tutoie ; le président est vouvoyé
+    var tu = !pres, l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ','], t;
     if (x.motif === 'promesse') {
-      l = l.concat(lignesPromesse(st, r, mid, g));
-      l.push(n ? 'Vous pouvez verser ce montant par Orange Money au ' + g(n) + ', frais de retrait inclus, ou le remettre au trésorier.' : 'Merci de le remettre au trésorier.');
+      l = l.concat(lignesPromesse(st, r, mid, g, tu));
+      l.push(n ? (tu ? 'Tu peux' : 'Vous pouvez') + ' verser ce montant par Orange Money au ' + g(n) + ', frais de retrait inclus, ou le remettre au trésorier.' : 'Merci de le remettre au trésorier.');
       if (n) l.push(preuve);
       l.push('Le Trésorier, ' + nomTresorier(st)); t = l.join('\n'); return sms ? gsm7(t) : t;
     }
     if (r.culte && prochainEvenement(r)) {
       l.push(phraseCulte(r, !sms));
-      l.push(n ? 'Si vous êtes absent, vous pouvez envoyer votre contribution par Orange Money au ' + g(n) + ', frais de retrait inclus, ou la remettre au trésorier avant le culte.' : 'Si vous êtes absent, merci de remettre votre contribution au trésorier avant le culte.');
+      l.push(tu ? (n ? 'Si tu es absent, tu peux envoyer ta contribution par Orange Money au ' + g(n) + ', frais de retrait inclus, ou la remettre au trésorier avant le culte.' : 'Si tu es absent, merci de remettre ta contribution au trésorier avant le culte.')
+        : (n ? 'Si vous êtes absent, vous pouvez envoyer votre contribution par Orange Money au ' + g(n) + ', frais de retrait inclus, ou la remettre au trésorier avant le culte.' : 'Si vous êtes absent, merci de remettre votre contribution au trésorier avant le culte.'));
       if (n) l.push(preuve);
       l.push('Le Trésorier, ' + nomTresorier(st)); t = l.join('\n'); return sms ? gsm7(t) : t;
     }
     l.push(phraseDelai(r, !sms));
     if (r.taux && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(r.taux) + ' attendus par membre. Il reste ' + xaf(r.taux - x.verse) + '.');
-    else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré votre contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
-    l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms));
+    else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré ' + (tu ? 'ta' : 'votre') + ' contribution' + (r.taux ? ' (' + xaf(r.taux) + ' attendus par membre)' : '') + '.');
+    l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms, tu));
     l.push('Le Trésorier, ' + nomTresorier(st));
     var t = l.join('\n');
     return sms ? gsm7(t) : t;
@@ -1441,8 +1444,8 @@ var Core = (function () {
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',',
       'Lors de la ' + libPeriode(gm.p) + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
       x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau. Il reste ' + xaf(gm.part - x.verse) + '.'
-        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré votre participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
-      ligneVersement(st, g, sms), 'Le Trésorier, ' + nomTresorier(st)];
+        : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré ' + (pres ? 'votre' : 'ta') + ' participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
+      ligneVersement(st, g, sms, !pres), 'Le Trésorier, ' + nomTresorier(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
   }
   /* ---------- Vœux du Bureau le jour de l'anniversaire ---------- */
@@ -1452,8 +1455,8 @@ var Core = (function () {
     var m = membre(st, mid), g = function (t) { return sms ? t : '*' + t + '*'; };
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
     var t = [g('Joyeux anniversaire, ' + (pres ? 'Président' : 'membre ' + m.nom) + ' !'),
-      'En ce jour, le Bureau de l\'ACH de la ' + st.config.chapelle + ' vous adresse ses vœux les plus fraternels.',
-      'Que le Seigneur vous bénisse, vous garde et vous accorde une nouvelle année de santé, de paix et de joie.',
+      'En ce jour, le Bureau de l\'ACH de la ' + st.config.chapelle + (pres ? ' vous adresse' : ' t\'adresse') + ' ses vœux les plus fraternels.',
+      pres ? 'Que le Seigneur vous bénisse, vous garde et vous accorde une nouvelle année de santé, de paix et de joie.' : 'Que le Seigneur te bénisse, te garde et t\'accorde une nouvelle année de santé, de paix et de joie.',
       'Pour le Bureau,', 'Le Trésorier, ' + nomTresorier(st)].join('\n');
     return sms ? gsm7(t) : t;
   }

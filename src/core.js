@@ -1031,6 +1031,36 @@ var Core = (function () {
     blocks = blocks.concat(sigEtat(st));
     return { title: 'État général des contributions', file: 'Etat general des contributions ' + date, paysage: true, blocks: blocks, chiffres: { total: grand, rubriques: rs.length, membres: ms.length } };
   }
+  /* Liste des adhérents : tous, inscrits ou non, par ordre alphabétique ; fonction au bureau et inscription de l'exercice. */
+  function telLisible(tel) { var d = String(tel || '').replace(/\D/g, '').replace(/^(00)?237(?=\d{9}$)/, ''); return d.length === 9 ? d.slice(0, 3) + ' ' + d.slice(3, 5) + ' ' + d.slice(5, 7) + ' ' + d.slice(7) : String(tel || ''); }
+  function listeAdherents(st, opts) {
+    opts = opts || {};
+    var ex = exCourant(st), tel = !!opts.tel, lexo = ex.libelle.replace(' (exemple)', ''), nIns = 0;
+    var ms = st.membres.slice().sort(byName);
+    var body = ms.map(function (m, i) {
+      var ins = (m.inscrits || []).indexOf(ex.id) >= 0; if (ins) nIns++;
+      return [pad(i + 1), m.nom, fonctionDe(st, ex, m.id) || '', ins ? 'Oui' : 'Non'].concat(tel ? [telLisible(m.tel)] : []);
+    });
+    var blocks = entete(st);
+    blocks.push(P([T('LISTE DES ADHÉRENTS', { b: true, u: true })], 'center'));
+    blocks.push(P([T('Situation au ' + longDate(today()))], 'center'));
+    blocks.push(gap(3));
+    blocks.push({ t: 'table', caption: 'Adhérents', coupe: true, widths: tel ? [0.07, 0.4, 0.2, 0.13, 0.2] : [0.08, 0.52, 0.24, 0.16], align: ['center', 'left', 'left', 'center'].concat(tel ? ['left'] : []),
+      head: ['N°', 'Noms et prénoms', 'Fonction', 'Inscrit ' + lexo].concat(tel ? ['Téléphone'] : []), body: body });
+    blocks.push({ t: 'bullets', items: [{ level: 0, runs: [T('Nombre d\'adhérents : '), T(String(ms.length), { b: true })] }, { level: 0, runs: [T('Inscrits pour l\'exercice ' + lexo + ' : '), T(String(nIns), { b: true })] }] });
+    blocks = blocks.concat(sigEtat(st));
+    return { title: 'Liste des adhérents', file: 'Liste des adherents ' + today(), blocks: blocks };
+  }
+  function texteAdherents(st, opts) {
+    opts = opts || {};
+    var ex = exCourant(st), out = ['*LISTE DES ADHÉRENTS*', st.config.chapelle, 'Situation au ' + frDate(today()), ''];
+    st.membres.slice().sort(byName).forEach(function (m, i) {
+      var f = fonctionDe(st, ex, m.id), t = opts.tel ? telLisible(m.tel) : '';
+      out.push((i + 1) + '. ' + m.nom + (f ? ' (' + f + ')' : '') + (t ? ' : ' + t : ''));
+    });
+    out.push('', 'Nombre d\'adhérents : ' + st.membres.length, '', 'Le Trésorier', nomTresorier(st));
+    return out.join('\n');
+  }
   /* Texte WhatsApp de l'état général : une ligne par adhérent ; « versé/attendu » quand le montant attendu n'est pas atteint. */
   function texteGeneral(st, date) {
     date = date || today();
@@ -1737,7 +1767,7 @@ var Core = (function () {
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,
-    promessesRubrique: promessesRubrique, promessesMembre: promessesMembre, echeancePromesse: echeancePromesse, delaiPromesse: delaiPromesse, dateJour: dateJour, moisApres: moisApres, phaseCulte: phaseCulte, sujetCulte: sujetCulte,
+    listeAdherents: listeAdherents, texteAdherents: texteAdherents, promessesRubrique: promessesRubrique, promessesMembre: promessesMembre, echeancePromesse: echeancePromesse, delaiPromesse: delaiPromesse, dateJour: dateJour, moisApres: moisApres, phaseCulte: phaseCulte, sujetCulte: sujetCulte,
     toHtml: toHtml, toPdf: toPdf, toDocx: toDocx, parseListe: parseListe, matchMembre: matchMembre, parseSaisie: parseSaisie, motsEnChiffres: motsEnChiffres, phon: phon, passation: passation, seanceCouvrant: seanceCouvrant
   };
 })();

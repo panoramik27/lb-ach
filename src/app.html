@@ -827,7 +827,7 @@ nav button.on { color: var(--accent); }
   function vMembres() {
     var e = ex(), nIns = S.membres.filter(function (m) { return (m.inscrits || []).indexOf(e.id) >= 0; }).length;
     return '<div class="sec-h"><h2>Adhérents</h2><button class="btn sm" data-act="open-m" data-id="">Nouvel adhérent</button></div>' +
-      '<button type="button" class="btn wide" data-act="open-an" data-id="' + C.today().slice(5, 7) + '">Anniversaires</button>' +
+      '<div class="grid2"><button type="button" class="btn" data-act="open-an" data-id="' + C.today().slice(5, 7) + '">Anniversaires</button><button type="button" class="btn" data-act="liste-adh">Liste en PDF</button></div>' +
       '<div class="counts"><div><b>' + S.membres.length + '</b><span>adhérents</span></div><div><b>' + nIns + '</b><span>inscrit' + (nIns > 1 ? 's' : '') + ' ' + E(e.libelle.replace(' (exemple)', '')) + '</span></div></div>' +
       (ui.insMode ? '<div class="note">Touchez « Inscrit » pour chaque membre inscrit en ' + E(e.libelle.replace(' (exemple)', '')) + '. Les autres restent non inscrits. <button type="button" class="link" data-act="ins-mode">Terminé</button></div>' :
         '<button type="button" class="btn sm" data-act="ins-mode">Gérer les inscriptions ' + E(e.libelle.replace(' (exemple)', '')) + '</button>') +
@@ -1106,6 +1106,8 @@ nav button.on { color: var(--accent); }
       ses.map(function (x) { return '<option value="' + x.date + '"' + (gd === x.date && gd !== C.today() ? ' selected' : '') + '>' + E(C.ordinal ? C.ordinal(x.numero) + ' mensuelle, ' : 'Mensuelle, ') + C.frDate(x.date) + '</option>'; }).join('') + '</select></label>' +
       docBar('general', '') + '<button class="btn sm wide" data-act="wa" data-kind="general">Copier le texte pour WhatsApp</button></div>';
     h += '<div class="card"><h2>Relevé d\'un adhérent</h2><p class="muted">Tout ce qu\'il a versé sur l\'exercice, rubrique par rubrique.</p>' + pickField('e-mem', 'mem', ui.etat.membre) + docBar('releve', 'sel') + '</div>';
+    h += '<div class="card" id="carte-adh"><h2>Liste des adhérents</h2><p class="muted">Tous les adhérents, inscrits ou non, par ordre alphabétique, avec leur fonction au bureau et leur inscription.</p>' +
+      segCtl('adh-tel', ui.adhTel || 'non', [['non', 'Sans les téléphones'], ['oui', 'Avec les téléphones']]) + docBar('adherents', '') + '<button class="btn sm wide" data-act="wa" data-kind="adherents">Copier le texte pour WhatsApp</button></div>';
     h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, reste dû à la paroisse, mouvements et signatures.</p>' +
       '<label>Trésorier entrant (facultatif)<input id="p-ent" value="' + E(ui.etat.entrant || '') + '" autocomplete="off" placeholder="Nom du successeur"></label>' + docBar('passation', '') + '</div>';
     h += '<div class="card"><h2>Situation de la caisse</h2><p class="muted">Solde, fonds affectés et mouvements de l\'exercice à ce jour, pour le président ou le bureau.</p>' + docBar('situation', '') + '</div>';
@@ -1654,6 +1656,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (kind === 'releve') return C.releveMembre(S, id === 'sel' ? ui.etat.membre : id);
     if (kind === 'passation') return C.passation(S, { entrant: ui.etat.entrant || '' });
     if (kind === 'general') return C.etatGeneral(S, ui.etat.gdate || C.today());
+    if (kind === 'adherents') return C.listeAdherents(S, { tel: ui.adhTel === 'oui' });
     if (kind === 'ventes') return C.etatVentes(S, id, { filtre: ui.vFiltre || 'doit' });
     return C.situation(S);
   }
@@ -1890,6 +1893,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       S.membres = S.membres.filter(function (m) { return m.id !== id; });
       ui.sheet = { type: 'm', id: tgt }; ui.confirm = null; commit('Fiches fusionnées dans ' + dst.nom); return;
     }
+    if (a === 'liste-adh') { ui.tab = 'etats'; render(); setTimeout(function () { var c = $('#carte-adh'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); return; }
     if (a === 'edit-pr') { openSheet('pr', id); return; }
     if (a === 'del-pr') {
       if (ui.confirm !== 'pr:' + id) { ui.confirm = 'pr:' + id; renderSheet(); return; }
@@ -1906,7 +1910,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'general' ? C.texteGeneral(S, ui.etat.gdate || C.today()) : b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'general' ? C.texteGeneral(S, ui.etat.gdate || C.today()) : b.dataset.kind === 'adherents' ? C.texteAdherents(S, { tel: ui.adhTel === 'oui' }) : b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -2144,6 +2148,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'a-type') { var aw = $('#a-ben-wrap'); if (aw) aw.hidden = t.value !== 'affecte'; }
     else if (t.id === 'vf') ui.vFiltre = t.value;
     else if (t.id === 'rl-noms') ui.rlNoms = t.value;
+    else if (t.id === 'adh-tel') ui.adhTel = t.value;
     else if (t.id === 'r-div') { var bw = $('#r-bud-wrap'); if (bw) bw.hidden = t.value === 'oui'; }
     else if (t.id === 'r-sd') { var ew = $('#r-evt-wrap'); if (ew) ew.hidden = t.value === 'non'; }
     else if (t.id === 'r-cul') {

@@ -265,8 +265,10 @@ var Core = (function () {
      ce montant compte dans le total du membre, jamais dans la caisse ni dans le rapport. */
   var CATS = ['A', 'B', 'C', 'D'];
   function catMembre(r, mid) { var o = r && r.objectifs; return o && o.m && o.m[mid] && o.cats && o.cats[o.m[mid]] ? o.m[mid] : ''; }
-  function attenduMembre(r, mid) { var c = catMembre(r, mid); return c ? r.objectifs.cats[c] : (r && r.taux) || 0; }
-  function aObjectifs(r) { return !!(r && r.objectifs && r.objectifs.m && Object.keys(r.objectifs.m).length); }
+  /* r.objectifs.perso = { idMembre: montant } : objectif fixé pour un membre en particulier, qui remplace celui de sa catégorie. */
+  function objPerso(r, mid) { var o = r && r.objectifs; return o && o.perso && o.perso[mid] || 0; }
+  function attenduMembre(r, mid) { var pe = objPerso(r, mid); if (pe) return pe; var c = catMembre(r, mid); return c ? r.objectifs.cats[c] : (r && r.taux) || 0; }
+  function aObjectifs(r) { var o = r && r.objectifs; return !!(o && ((o.m && Object.keys(o.m).length) || (o.perso && Object.keys(o.perso).length))); }
   function texteCategories(r) { var c = ((r && r.objectifs) || {}).cats || {}; return CATS.filter(function (k) { return c[k]; }).map(function (k) { return k + ' ' + num(c[k]); }).join(' · '); }
   /* Versé repris pour un membre, s'il entre dans la période regardée (toujours pour une campagne suivie sur sa durée). */
   function reprisMembre(r, mid, date, debut) {
@@ -288,10 +290,10 @@ var Core = (function () {
       lignes.push(brut);
     });
     return { cats: cats, date: date, lignes: lignes.map(function (brut) {
-      var l = brut.replace(/^\s*\d{1,3}\s*[.)\-:]\s+/, ''), parts = l.split(/\s*[;\t|]\s*/), nom, cat = '', montant = 0;
+      var l = brut.replace(/^\s*\d{1,3}\s*[.)\-:]\s+/, ''), parts = l.split(/\s*[;\t|]\s*/), nom, cat = '', montant = 0, objectif = 0;
       if (parts.length >= 2) {
         nom = parts[0];
-        parts.slice(1).forEach(function (x) { var c = x.replace(/^cat(é|e)gorie\s*/i, '').trim(); if (/^[A-Da-d]$/.test(c)) cat = c.toUpperCase(); else if (/\d/.test(x)) montant = (parseMontant(x) || {}).montant || 0; });
+        parts.slice(1).forEach(function (x) { var c = x.replace(/^cat(é|e)gorie\s*/i, '').trim(); if (/^[A-Da-d]$/.test(c)) cat = c.toUpperCase(); else if (/^objectif/i.test(x)) objectif = (parseMontant(x) || {}).montant || 0; else if (/\d/.test(x)) montant = (parseMontant(x) || {}).montant || 0; });
       } else {
         var mm = l.match(/(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)\s*(?:f(?:cfa)?|xaf)?\s*$/i); if (mm) { montant = (parseMontant(mm[1]) || {}).montant || 0; l = l.slice(0, mm.index); }
         var mc = l.match(/(?:^|\s)(?:cat(?:é|e)gorie\s*)?([A-D])\s*[,;:\-]?\s*$/); if (mc) { cat = mc[1]; l = l.slice(0, mc.index); }
@@ -300,7 +302,7 @@ var Core = (function () {
       nom = String(nom || '').replace(/[,;:\-]+\s*$/, '').replace(/\s+/g, ' ').trim();
       var m = membreSur(st, nom), sugg = [];
       if (!m) { var tk = norm(nom).split(' ').filter(function (t) { return t.length > 1; }); sugg = st.membres.filter(function (x) { var mt = norm(x.nom).split(' '); return tk.some(function (t) { return t.length > 2 && mt.indexOf(t) >= 0; }); }).slice(0, 4).map(function (x) { return x.id; }); }
-      return { brut: brut, nom: nom, cat: cat, montant: montant, membreId: m ? m.id : null, sugg: sugg };
+      return { brut: brut, nom: nom, cat: cat, montant: montant, objectif: objectif, membreId: m ? m.id : null, sugg: sugg };
     }) };
   }
   function promessesMembre(st, mid) {
@@ -617,10 +619,10 @@ var Core = (function () {
       if (parM[id] === undefined) { parM[id] = 0; mo[id] = { E: 0, OM: 0, CH: 0, AR: 0 }; }
       rang[id] = -100000 + j;
     });
-    if (obj) Object.keys(r.objectifs.m).forEach(function (id) { if (parM[id] !== undefined || !membre(st, id) || !catMembre(r, id)) return; parM[id] = 0; mo[id] = { E: 0, OM: 0, CH: 0, AR: 0 }; rang[id] = 1e9; });
+    if (obj) Object.keys(r.objectifs.m || {}).concat(Object.keys(r.objectifs.perso || {})).forEach(function (id) { if (parM[id] !== undefined || !membre(st, id) || !attenduMembre(r, id)) return; parM[id] = 0; mo[id] = { E: 0, OM: 0, CH: 0, AR: 0 }; rang[id] = 1e9; });
     var lignes = Object.keys(parM).map(function (id) {
       var m = membre(st, id), p = pr[id] ? pr[id].reste : 0, a = av[id] || 0, v = parM[id] + a, o = obj ? attenduMembre(r, id) : 0;
-      return { nom: m ? m.nom : 'Adhérent supprimé', montant: v, recu: parM[id], avant: a, prom: p, total: v + p, rang: rang[id], modes: mo[id], cat: obj ? catMembre(r, id) : '', obj: o, reste: o ? Math.max(0, o - v) : 0 };
+      return { nom: m ? m.nom : 'Adhérent supprimé', montant: v, recu: parM[id], avant: a, prom: p, total: v + p, rang: rang[id], modes: mo[id], cat: obj ? catMembre(r, id) + (objPerso(r, id) ? '*' : '') : '', obj: o, reste: o ? Math.max(0, o - v) : 0 };
     });
     // Par défaut, dans l'ordre où les contributions ont été enregistrées (premier versement de chacun)
     lignes.sort(opts.ordre === 'montant' ? function (a, b) { return b.total - a.total || a.rang - b.rang; } : opts.ordre === 'alpha' ? byName : function (a, b) { return a.rang - b.rang || byName(a, b); });
@@ -696,6 +698,7 @@ var Core = (function () {
       items.push({ level: 0, runs: [T('Promesses restant à verser : '), T(xaf(d.totP), { b: true })] });
       items.push({ level: 0, runs: [T('Total général, promesses comprises : '), T(xaf(d.totG), { b: true })] });
     }
+    if (d.obj && d.lignes.some(function (l) { return /\*/.test(l.cat); })) items.push({ level: 0, runs: [T('* Objectif fixé individuellement.')] });
     if (d.obj) {
       items.push({ level: 0, runs: [T('Objectif total : '), T(xaf(d.totObj), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totV, d.totObj, true) + ' %', { b: true })] });
       items.push({ level: 0, runs: [T('Reste à verser pour atteindre les objectifs : '), T(xaf(d.totReste), { b: true, col: '8B0000' })] });
@@ -866,7 +869,7 @@ var Core = (function () {
       var v = (tot[m.id] || 0) + reprisMembre(r, m.id, today(), p.debut), rl = rel[m.id] || null, q = pr[m.id], at = attenduMembre(r, m.id);
       if (q && q.reste > 0) return { m: m, verse: v, promis: q.promis, reste: q.reste, motif: 'promesse', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(etP && rl.date < etP.date) };
       if (!avant || !(!v || (at && v < at))) return null;
-      return { m: m, verse: v, attendu: at, cat: catMembre(r, m.id), reste: at ? Math.max(0, at - v) : 0, motif: r.culte ? 'culte' : 'contribution', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
+      return { m: m, verse: v, attendu: at, cat: catMembre(r, m.id), perso: objPerso(r, m.id) > 0, reste: at ? Math.max(0, at - v) : 0, motif: r.culte ? 'culte' : 'contribution', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(Boolean)
       .sort(function (a, b) { return (b.aFaire ? 1 : 0) - (a.aFaire ? 1 : 0) || byName(a.m, b.m); });
   }
@@ -975,7 +978,7 @@ var Core = (function () {
   /* Objectif du membre (catégorie ou montant attendu), ce qu'il a versé et ce qui lui reste. */
   function lignesObjectif(x, g, tu) {
     if (!x.attendu) return [];
-    var l = [x.cat ? (tu ? 'Ta' : 'Votre') + ' catégorie est la ' + x.cat + ' (' + xaf(x.attendu) + ' pour l\'année).' : 'Le montant attendu par membre est de ' + xaf(x.attendu) + '.'];
+    var l = [x.perso ? (tu ? 'Ton' : 'Votre') + ' objectif pour l\'année est de ' + xaf(x.attendu) + '.' : x.cat ? (tu ? 'Ta' : 'Votre') + ' catégorie est la ' + x.cat + ' (' + xaf(x.attendu) + ' pour l\'année).' : 'Le montant attendu par membre est de ' + xaf(x.attendu) + '.'];
     l.push(x.verse ? 'Sauf erreur de notre part, ' + (tu ? 'tu as' : 'vous avez') + ' déjà versé ' + xaf(x.verse) + ' ; il reste ' + g(xaf(x.reste)) + '.' : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré de versement de ' + (tu ? 'ta' : 'votre') + ' part.');
     return l;
   }
@@ -1002,7 +1005,7 @@ var Core = (function () {
       l.push('Le Trésorier, ' + nomTresorier(st)); t = l.join('\n'); return sms ? gsm7(t) : t;
     }
     l.push(phraseDelai(r, !sms));
-    if (x.cat) l = l.concat(lignesObjectif(x, g, tu));
+    if (x.cat || x.perso) l = l.concat(lignesObjectif(x, g, tu));
     else if (x.attendu && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(x.attendu) + ' attendus par membre. Il reste ' + xaf(x.reste) + '.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré ' + (tu ? 'ta' : 'votre') + ' contribution' + (x.attendu ? ' (' + xaf(x.attendu) + ' attendus par membre)' : '') + '.');
     l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms, tu));
@@ -1871,7 +1874,7 @@ var Core = (function () {
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,
-    parseObjectifs: parseObjectifs, catMembre: catMembre, attenduMembre: attenduMembre, aObjectifs: aObjectifs, reprisMembre: reprisMembre, texteCategories: texteCategories, CATS: CATS,
+    parseObjectifs: parseObjectifs, objPerso: objPerso, catMembre: catMembre, attenduMembre: attenduMembre, aObjectifs: aObjectifs, reprisMembre: reprisMembre, texteCategories: texteCategories, CATS: CATS,
     listeAdherents: listeAdherents, texteAdherents: texteAdherents, promessesRubrique: promessesRubrique, promessesMembre: promessesMembre, echeancePromesse: echeancePromesse, delaiPromesse: delaiPromesse, dateJour: dateJour, moisApres: moisApres, phaseCulte: phaseCulte, sujetCulte: sujetCulte,
     toHtml: toHtml, toPdf: toPdf, toDocx: toDocx, parseListe: parseListe, matchMembre: matchMembre, parseSaisie: parseSaisie, motsEnChiffres: motsEnChiffres, phon: phon, passation: passation, seanceCouvrant: seanceCouvrant
   };

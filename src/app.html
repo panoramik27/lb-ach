@@ -1027,7 +1027,7 @@ nav button.on { color: var(--accent); }
     if (!list.length) return h + '<p class="empty">' + (r.culte && !C.prochainEvenement(r) ? 'Aucune promesse à relancer.' : 'Tous les adhérents ont contribué.') + '</p>';
     h += '<p class="muted">Touchez « WhatsApp » ou « SMS » : le message s\'ouvre déjà écrit au nom de la personne, il ne reste qu\'à l\'envoyer, puis à revenir ici.' + (sansTel ? ' ' + sansTel + ' sans numéro complet : touchez le nom pour le compléter.' : '') + '</p>';
     return h + '<div class="list">' + list.map(function (x) {
-      var s = x.motif === 'promesse' ? 'Promesse ' + C.num(x.promis) + ', reste ' + C.num(x.reste) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore contribué', btn;
+      var s = (x.cat ? 'Cat. ' + x.cat + ' · ' : '') + (x.motif === 'promesse' ? 'Promesse ' + C.num(x.promis) + ', reste ' + C.num(x.reste) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore contribué'), btn;
       if (x.relance) s += ' · ' + (x.relance.n > 1 ? x.relance.n + ' relances, dernière le ' : 'relancé le ') + C.frDate(x.relance.date).slice(0, 5) + (x.relance.canal === 'sms' ? ' par SMS' : '');
       if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
       else {
@@ -1058,6 +1058,7 @@ nav button.on { color: var(--accent); }
         (bl.reste > 0 && !r.anniv && ui.remise !== r.id ? '<button type="button" class="btn sm wide" data-act="remise-open" data-id="' + r.id + '">Préparer la remise</button>' : '') + '</div>';
       if (bl.reste > 0 && !r.anniv && ui.remise === r.id) h += remiseBloc(r);
     }
+    if (!r.vente && !r.anniv && r.collecte !== 'globale') h += objectifsBloc(r);
     if (r.vente) h += venteBloc(r);
     else {
       h += r.collecte === 'globale' ? '<h3>Collectes ' + lib + '</h3>' : '<div class="sec-h"><h3>Contributeurs ' + lib + '</h3>' + segCtl('c-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], '', 'sm') + '</div>';
@@ -1415,8 +1416,8 @@ nav button.on { color: var(--accent); }
   }
   function collerAnniv() {
     var an = ui.an;
-    if (!an) return '<details class="more card"><summary>Coller une liste d\'anniversaires</summary><p class="muted">Une personne par ligne, avec sa date : « 02/07 OLEMBA Fabrice » ou « OLEMBA Fabrice 2 juillet ». La date remplace celle déjà notée.</p>' +
-      '<label>Liste<textarea id="an-txt" rows="6" placeholder="01/01 DIBONGUE Félix&#10;13/01 TJOMB Jean François"></textarea></label><button type="button" class="btn wide" data-act="an-an">Analyser la liste</button></details>';
+    if (!an) return '<details class="more card"><summary>Coller une liste d\'anniversaires</summary><p class="muted">Une personne par ligne, avec sa date : « 02/07 NOM Prénom » ou « NOM Prénom 2 juillet ». La date remplace celle déjà notée.</p>' +
+      '<label>Liste<textarea id="an-txt" rows="6" placeholder="02/07 NOM Prénom&#10;NOM Prénom 15 août"></textarea></label><button type="button" class="btn wide" data-act="an-an">Analyser la liste</button></details>';
     var ok = an.filter(function (x) { return x.membreId && x.anniv; }).length;
     var h = '<div class="card"><h3>Liste à enregistrer</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant d\'avoir touché le bouton vert.</p>';
     an.forEach(function (x, i) {
@@ -1427,6 +1428,42 @@ nav button.on { color: var(--accent); }
       h += '</div>';
     });
     return h + '<button type="button" class="btn primary wide" data-act="an-ok">Enregistrer ' + ok + ' date' + (ok > 1 ? 's' : '') + '</button><button type="button" class="btn wide" data-act="an-cancel">Annuler, ne rien enregistrer</button></div>';
+  }
+
+  /* Catégories (objectif par membre) et versé repris d'avant LB ACH, par une liste collée. */
+  function objectifsBloc(r) {
+    var o = r.objectifs || {}, rp = r.reprise || {}, imp = ui.objImp && ui.objImp.rid === r.id ? ui.objImp : null;
+    var clas = Object.keys(o.m || {}).filter(function (id) { return C.membre(S, id) && C.catMembre(r, id); });
+    var nRep = Object.keys(rp.m || {}).filter(function (id) { return C.membre(S, id); }), totRep = nRep.reduce(function (a, id) { return a + rp.m[id]; }, 0);
+    var h = '<details class="more card" id="obj-card"' + (imp ? ' open' : '') + '><summary>Catégories et situation de départ' + (clas.length ? ' · ' + clas.length + ' membres classés' : '') + '</summary>';
+    if (clas.length) {
+      var parC = {}; clas.forEach(function (id) { var c = C.catMembre(r, id); parC[c] = (parC[c] || 0) + 1; });
+      h += '<p>Objectif par catégorie : <b>' + E(C.texteCategories(r)) + '</b>.<br>' + C.CATS.filter(function (c) { return parC[c]; }).map(function (c) { return 'Catégorie ' + c + ' : ' + parC[c] + ' membre' + (parC[c] > 1 ? 's' : ''); }).join(' · ') + '.</p>';
+      var sans = S.membres.filter(function (m) { return !m.exempt && !C.catMembre(r, m.id); }).sort(C.byName);
+      if (sans.length) h += '<p class="muted">Sans catégorie (' + sans.length + ') : ' + sans.map(function (m) { return E(m.nom); }).join(', ') + '. Ils figurent dans les listes avec leur versé, sans objectif ni reste.</p>';
+    }
+    if (nRep.length) h += '<p>Versé jusqu\'au ' + C.frDate(rp.date || '') + ', déjà remis : <b>' + X(totRep) + '</b> pour ' + nRep.length + ' membre' + (nRep.length > 1 ? 's' : '') + '. Ce montant compte dans le total de chacun, pas dans la caisse ni dans le rapport.</p>';
+    if (!imp) {
+      h += '<p class="muted">Collez la liste, une ligne par membre : « NOM Prénom ; A ; 130 000 » (nom, catégorie, versé à la date de la situation). Une ligne « Catégorie A : 500 000 » donne le montant d\'une catégorie, une ligne « Situation au 29/11/2026 » la date du versé, et une ligne qui commence par # est ignorée.</p>' +
+        '<label>Liste<textarea id="obj-txt" rows="7" placeholder="Situation au 29/11/2026&#10;Catégorie A : 500 000&#10;NOM Prénom ; A ; 130 000">' + E(ui.objTxt || '') + '</textarea></label>' +
+        '<button type="button" class="btn wide" data-act="obj-lire" data-id="' + r.id + '">Lire la liste</button>' +
+        (clas.length || nRep.length ? '<button type="button" class="btn danger wide" data-act="obj-raz" data-id="' + r.id + '">' + (ui.confirm === 'obj:' + r.id ? 'Confirmer : tout effacer' : 'Effacer les catégories et le versé repris') + '</button>' : '');
+      return h + '</details>';
+    }
+    var cats = {}; C.CATS.forEach(function (c) { cats[c] = imp.cats[c] || ((o.cats || {})[c]) || 0; });
+    var ok = imp.lignes.filter(function (x) { return x.membreId; }), manq = C.CATS.filter(function (c) { return !cats[c] && ok.some(function (x) { return x.cat === c; }); });
+    var aVerse = ok.some(function (x) { return x.montant; });
+    h += '<h3>Liste à enregistrer</h3><p class="muted">Vérifiez chaque ligne. Rien n\'est enregistré avant d\'avoir touché le bouton vert. Enregistrer remplace les catégories et le versé repris de cette rubrique.</p>';
+    h += '<p>Montants des catégories : <b>' + C.CATS.filter(function (c) { return cats[c]; }).map(function (c) { return c + ' ' + C.num(cats[c]); }).join(' · ') + '</b>' + (manq.length ? '<br><span class="out">Montant manquant pour la catégorie ' + manq.join(', ') + ' : ajoutez la ligne « Catégorie ' + manq[0] + ' : montant ».</span>' : '') + '</p>';
+    if (aVerse) h += '<label>Versé arrêté au<input type="date" id="obj-date" value="' + E(imp.date || rp.date || '') + '"></label>';
+    imp.lignes.forEach(function (x, i) {
+      var m = x.membreId ? C.membre(S, x.membreId) : null;
+      var pill = m ? '<span class="pill ok">' + E(m.nom) + ' · ' + (x.cat ? 'cat. ' + x.cat : 'sans catégorie') + ' · ' + X(x.montant) + '</span>' : '<span class="pill due">Pas trouvé : ligne ignorée</span>';
+      h += '<div class="imp-row"><div class="brut">« ' + E(x.brut) + ' » ' + pill + '</div>';
+      if (!m && (x.sugg || []).length) h += '<p class="muted">S\'il s\'agit de l\'un de ces adhérents, touchez-le :</p><div class="sugg">' + x.sugg.map(function (id) { var sm = C.membre(S, id); return sm ? '<button type="button" class="sg" data-act="obj-pick" data-i="' + i + '" data-id="' + id + '">' + E(sm.nom) + '</button>' : ''; }).join('') + '</div>';
+      h += '</div>';
+    });
+    return h + '<button type="button" class="btn primary wide" data-act="obj-ok" data-id="' + r.id + '">Enregistrer ' + ok.length + ' ligne' + (ok.length > 1 ? 's' : '') + '</button><button type="button" class="btn wide" data-act="obj-annul">Annuler, ne rien enregistrer</button></details>';
   }
 
   /* ---------- Feuilles (op, séance) ---------- */
@@ -1888,6 +1925,10 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       S.operations.forEach(function (o) { if (o.membreId === id) o.membreId = tgt; });
       (S.ventes || []).forEach(function (x) { if (x.membreId === id) x.membreId = tgt; });
       (S.promesses || []).forEach(function (x) { if (x.membreId === id) x.membreId = tgt; });
+      S.rubriques.forEach(function (rf) {
+        if (rf.objectifs && rf.objectifs.m && rf.objectifs.m[id]) { if (!rf.objectifs.m[tgt]) rf.objectifs.m[tgt] = rf.objectifs.m[id]; delete rf.objectifs.m[id]; }
+        if (rf.reprise && rf.reprise.m && rf.reprise.m[id]) { rf.reprise.m[tgt] = (rf.reprise.m[tgt] || 0) + rf.reprise.m[id]; delete rf.reprise.m[id]; }
+      });
       (S.relances || []).forEach(function (x) { if (x.membreId === id) x.membreId = tgt; });
       (src.inscrits || []).forEach(function (x) { dst.inscrits = dst.inscrits || []; if (dst.inscrits.indexOf(x) < 0) dst.inscrits.push(x); });
       S.membres = S.membres.filter(function (m) { return m.id !== id; });
@@ -1927,6 +1968,33 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     }
     if (a === 'open-gateau') { var ra = C.rubAnniv(S); if (!ra) return; ui.gMois = id; openOver('r', ra.id); setTimeout(function () { var hg = document.getElementById('gateau'); if (hg) hg.scrollIntoView({ block: 'start' }); }, 80); return; }
     if (a === 'open-an') { ui.an = null; openSheet('an', id || C.today().slice(5, 7)); return; }
+    if (a === 'obj-lire') {
+      var ot = $('#obj-txt') ? $('#obj-txt').value : '', orr = C.parseObjectifs(S, ot);
+      if (!orr.lignes.length) { toast('Collez d\'abord la liste : une ligne par membre, « NOM Prénom ; A ; 130 000 ».'); manque($('#obj-txt')); return; }
+      ui.objTxt = ot; orr.rid = id; ui.objImp = orr; renderSheet(); return;
+    }
+    if (a === 'obj-pick') { var ox = ui.objImp && ui.objImp.lignes[Number(b.dataset.i)]; if (ox) { ox.membreId = id; renderSheet(); } return; }
+    if (a === 'obj-annul') { ui.objImp = null; renderSheet(); toast('Liste annulée : rien n\'a été enregistré.'); return; }
+    if (a === 'obj-ok') {
+      var or2 = C.rub(S, id), oi = ui.objImp; if (!or2 || !oi) return;
+      var ocats = {}; C.CATS.forEach(function (c) { var v0 = oi.cats[c] || ((or2.objectifs || {}).cats || {})[c]; if (v0) ocats[c] = v0; });
+      var om = {}, orm = {}, onb = 0;
+      oi.lignes.forEach(function (x) { if (!x.membreId) return; onb++; if (x.cat) om[x.membreId] = x.cat; if (x.montant) orm[x.membreId] = (orm[x.membreId] || 0) + x.montant; });
+      if (!onb) { toast('Aucune ligne reconnue.'); return; }
+      var omq = C.CATS.filter(function (c) { return !ocats[c] && Object.keys(om).some(function (k) { return om[k] === c; }); });
+      if (omq.length) { toast('Montant manquant pour la catégorie ' + omq.join(', ') + '.'); return; }
+      var od = $('#obj-date') ? $('#obj-date').value : (oi.date || '');
+      if (Object.keys(orm).length && !od) { toast('Indiquez la date à laquelle le versé est arrêté.'); manque($('#obj-date')); return; }
+      if (Object.keys(om).length) or2.objectifs = { cats: ocats, m: om }; else delete or2.objectifs;
+      if (Object.keys(orm).length) or2.reprise = { date: od, m: orm }; else delete or2.reprise;
+      var otot = Object.keys(orm).reduce(function (s0, k) { return s0 + orm[k]; }, 0);
+      ui.objImp = null; ui.objTxt = '';
+      commit(Object.keys(om).length + ' membres classés' + (otot ? ', versé repris ' + C.xaf(otot) : '') + (oi.lignes.length > onb ? ', ' + (oi.lignes.length - onb) + ' ligne(s) ignorée(s)' : '') + '.'); return;
+    }
+    if (a === 'obj-raz') {
+      if (ui.confirm !== 'obj:' + id) { ui.confirm = 'obj:' + id; renderSheet(); return; }
+      var or3 = C.rub(S, id); if (or3) { delete or3.objectifs; delete or3.reprise; } ui.confirm = null; commit('Catégories et versé repris effacés'); return;
+    }
     if (a === 'an-an') { var at = $('#an-txt') ? $('#an-txt').value : '', ar = C.parseAnniversaires(S, at); if (!ar.length) { toast('Collez d\'abord la liste : une personne par ligne, avec sa date.'); manque($('#an-txt')); return; } ui.an = ar; renderSheet(); return; }
     if (a === 'an-pick') { var ax = ui.an && ui.an[Number(b.dataset.i)]; if (ax) { ax.membreId = id; renderSheet(); } return; }
     if (a === 'an-cancel') { ui.an = null; renderSheet(); toast('Liste annulée : rien n\'a été enregistré.'); return; }

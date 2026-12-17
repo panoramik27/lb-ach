@@ -263,7 +263,7 @@ var Core = (function () {
      sinon le montant attendu par membre de la rubrique (r.taux).
      r.reprise = { date: 'AAAA-MM-JJ', m: { idMembre: montant } } : ce que chacun avait versé avant LB ACH, déjà remis ;
      ce montant compte dans le total du membre, jamais dans la caisse ni dans le rapport. */
-  var CATS = ['A', 'B', 'C', 'D'];
+  var CATS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   function catMembre(r, mid) { var o = r && r.objectifs; return o && o.m && o.m[mid] && o.cats && o.cats[o.m[mid]] ? o.m[mid] : ''; }
   /* r.objectifs.perso = { idMembre: montant } : objectif fixé pour un membre en particulier, qui remplace celui de sa catégorie. */
   function objPerso(r, mid) { var o = r && r.objectifs; return o && o.perso && o.perso[mid] || 0; }
@@ -283,7 +283,7 @@ var Core = (function () {
   function parseObjectifs(st, texte) {
     var cats = {}, date = '', lignes = [];
     String(texte || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l && l.charAt(0) !== '#'; }).forEach(function (brut) {
-      var mc = brut.match(/^cat(?:é|e)gorie\s+([A-Da-d])\s*[:=]?\s*([\d .\u00a0\u202f]+)\s*(?:f(?:cfa)?|xaf)?[^\d]*$/i);
+      var mc = brut.match(/^cat(?:é|e)gorie\s+([A-Ha-h])\s*[:=]?\s*([\d .\u00a0\u202f]+)\s*(?:f(?:cfa)?|xaf)?[^\d]*$/i);
       if (mc) { cats[mc[1].toUpperCase()] = (parseMontant(mc[2]) || {}).montant || 0; return; }
       var md = brut.match(/situation\s+(?:arr[êe]t[ée]e\s+)?au\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
       if (md) { date = md[3] + '-' + ('0' + md[2]).slice(-2) + '-' + ('0' + md[1]).slice(-2); return; }
@@ -293,10 +293,10 @@ var Core = (function () {
       var l = brut.replace(/^\s*\d{1,3}\s*[.)\-:]\s+/, ''), parts = l.split(/\s*[;\t|]\s*/), nom, cat = '', montant = 0, objectif = 0;
       if (parts.length >= 2) {
         nom = parts[0];
-        parts.slice(1).forEach(function (x) { var c = x.replace(/^cat(é|e)gorie\s*/i, '').trim(); if (/^[A-Da-d]$/.test(c)) cat = c.toUpperCase(); else if (/^objectif/i.test(x)) objectif = (parseMontant(x) || {}).montant || 0; else if (/\d/.test(x)) montant = (parseMontant(x) || {}).montant || 0; });
+        parts.slice(1).forEach(function (x) { var c = x.replace(/^cat(é|e)gorie\s*/i, '').trim(); if (/^[A-Ha-h]$/.test(c)) cat = c.toUpperCase(); else if (/^objectif/i.test(x)) objectif = (parseMontant(x) || {}).montant || 0; else if (/\d/.test(x)) montant = (parseMontant(x) || {}).montant || 0; });
       } else {
         var mm = l.match(/(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)\s*(?:f(?:cfa)?|xaf)?\s*$/i); if (mm) { montant = (parseMontant(mm[1]) || {}).montant || 0; l = l.slice(0, mm.index); }
-        var mc = l.match(/(?:^|\s)(?:cat(?:é|e)gorie\s*)?([A-D])\s*[,;:\-]?\s*$/); if (mc) { cat = mc[1]; l = l.slice(0, mc.index); }
+        var mc = l.match(/(?:^|\s)(?:cat(?:é|e)gorie\s*)?([A-H])\s*[,;:\-]?\s*$/); if (mc) { cat = mc[1]; l = l.slice(0, mc.index); }
         nom = l;
       }
       nom = String(nom || '').replace(/[,;:\-]+\s*$/, '').replace(/\s+/g, ' ').trim();

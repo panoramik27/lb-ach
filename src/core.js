@@ -865,10 +865,20 @@ var Core = (function () {
     var et = etapeRelance(r, null, st, r.culte ? 'culte' : null);
     // Rubrique contribuée le jour du culte : ceux qui ont une promesse à verser, et, tant que le culte est à venir, ceux qui n'ont rien donné
     var pr = r.culte ? promessesRubrique(st, rid) : {}, etP = r.culte ? etapeRelance(r, null, st, 'promesse') : null, avant = !r.culte || !!prochainEvenement(r);
+    // La séance à venir commence après la séance précédente (ou après la situation reprise) : qui a donné depuis n'est plus relancé,
+    // quel que soit le montant, car l'objectif n'est pas une obligation
+    var evP = r.culte ? prochainEvenement(r) : null, borne = '', seance = {};
+    if (evP) {
+      evenements(r).forEach(function (x) { if (x.date < evP.date && x.date > borne) borne = x.date; });
+      if (r.reprise && r.reprise.date && r.reprise.date < evP.date && r.reprise.date > borne) borne = r.reprise.date;
+      st.operations.forEach(function (o) { if (o.rubriqueId === rid && o.sens === 'R' && o.membreId && valid(st, o) && o.date > borne) seance[o.membreId] = (seance[o.membreId] || 0) + o.montant; });
+    }
     return st.membres.filter(function (m) { return !m.exempt; }).map(function (m) {
       var v = (tot[m.id] || 0) + reprisMembre(r, m.id, today(), p.debut), rl = rel[m.id] || null, q = pr[m.id], at = attenduMembre(r, m.id);
       if (q && q.reste > 0) return { m: m, verse: v, promis: q.promis, reste: q.reste, motif: 'promesse', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(etP && rl.date < etP.date) };
-      if (!avant || !(!v || (at && v < at))) return null;
+      if (!avant) return null;
+      if (r.culte) { if (seance[m.id] || (at && v >= at)) return null; }
+      else if (!(!v || (at && v < at))) return null;
       return { m: m, verse: v, attendu: at, cat: catMembre(r, m.id), perso: objPerso(r, m.id) > 0, reste: at ? Math.max(0, at - v) : 0, motif: r.culte ? 'culte' : 'contribution', tel: telWa(m.tel), relance: rl, aFaire: !rl || !!(et && rl.date < et.date) };
     }).filter(Boolean)
       .sort(function (a, b) { return (b.aFaire ? 1 : 0) - (a.aFaire ? 1 : 0) || byName(a.m, b.m); });

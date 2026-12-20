@@ -979,7 +979,8 @@ var Core = (function () {
   function lignesObjectif(x, g, tu) {
     if (!x.attendu) return [];
     var l = [x.perso ? (tu ? 'Ton' : 'Votre') + ' objectif pour l\'année est de ' + xaf(x.attendu) + '.' : x.cat ? (tu ? 'Ta' : 'Votre') + ' catégorie est la ' + x.cat + ' (' + xaf(x.attendu) + ' pour l\'année).' : 'Le montant attendu par membre est de ' + xaf(x.attendu) + '.'];
-    l.push(x.verse ? 'Sauf erreur de notre part, ' + (tu ? 'tu as' : 'vous avez') + ' déjà versé ' + xaf(x.verse) + ' ; il reste ' + g(xaf(x.reste)) + '.' : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré de versement de ' + (tu ? 'ta' : 'votre') + ' part.');
+    // Pas de « il reste » : l'objectif n'est pas une obligation
+    l.push(x.verse ? 'Sauf erreur de notre part, ' + (tu ? 'tu as' : 'vous avez') + ' déjà versé ' + xaf(x.verse) + '.' : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré de versement de ' + (tu ? 'ta' : 'votre') + ' part.');
     return l;
   }
   /* Message privé de relance, au nom de l'adhérent. */

@@ -504,7 +504,7 @@ nav button.on { color: var(--accent); }
       var ts = o.de === 'AR' ? 'Reçu en ' + (o.vers === 'OM' ? 'Orange Money' : 'espèces') : 'Mouvement entre espèces et Orange Money';
       return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(tl) + '</span><span class="s">' + C.frDate(o.date) + ' · ' + ts + '</span></span><span class="amt">⇄&nbsp;' + E(C.num(o.montant)) + '</span></button>';
     }
-    if (o.lot) return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s">' + C.frDate(o.date) + ' · montant global' + (o.montant ? ', reste ' + E(C.num(o.montant)) + ' à détailler' : ', entièrement détaillé') + '</span></span><span class="amt in">+&nbsp;' + E(C.num(o.montantTotal)) + '</span></button>';
+    if (o.lot) return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s">' + C.frDate(o.date) + ' · montant global' + (o.montant ? ', ' + E(C.num(o.montant)) + ' à détailler' : ', entièrement détaillé') + '</span></span><span class="amt in">+&nbsp;' + E(C.num(o.montantTotal)) + '</span></button>';
     var r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null;
     var who = m ? m.nom : (o.libelle || (o.sens === 'R' ? 'Collecte globale' : (r ? (r.libDepense || r.nom) : 'Dépense')));
     // Fiche d'un adhérent : son nom est déjà en titre, la ligne porte la rubrique
@@ -518,13 +518,13 @@ nav button.on { color: var(--accent); }
   function assessCard() {
     var ap = C.assessParoisse(S, ex(), C.today()); if (!ap) return '';
     var h = '<div class="card"><div class="sec-h" style="margin:0"><h3>' + E(ap.rub.libDepense || 'Assessment de la paroisse') + '</h3><button class="btn sm" data-act="new-q">Montant fixé</button></div>';
-    if (!ap.rows.length) return h + '<p class="muted">À chaque trimestre, saisissez le montant fixé par la paroisse. L\'application suit ce qui est versé et ce qui reste à verser.</p></div>';
+    if (!ap.rows.length) return h + '<p class="muted">À chaque trimestre, saisissez le montant fixé par la paroisse. L\'application suit ce qui est versé et ce qui est encore à verser.</p></div>';
     h += '<div class="list compact">' + ap.rows.map(function (x) {
-      var pill = x.statut === 'solde' ? '<span class="pill ok">Soldé</span>' : x.statut === 'retard' ? '<span class="pill late">Reste ' + E(C.num(x.reste)) + '</span>' : '<span class="pill due">Reste ' + E(C.num(x.reste)) + '</span>';
+      var pill = x.statut === 'solde' ? '<span class="pill ok">Soldé</span>' : x.statut === 'retard' ? '<span class="pill late">À verser ' + E(C.num(x.reste)) + '</span>' : '<span class="pill due">À verser ' + E(C.num(x.reste)) + '</span>';
       return '<button class="row" data-act="edit-q" data-id="' + x.t.id + '"><span class="row-main"><span class="t">' + C.trimLabel(x.t.num) + '</span><span class="s">' + C.frDate(x.t.date) + ' · fixé ' + E(C.num(x.t.montant)) + '</span></span>' + pill + '</button>';
     }).join('') + '</div>';
     h += '<div class="kv"><span>Fixé par la paroisse</span><span class="amt">' + X(ap.fixe) + '</span></div><div class="kv"><span>Versé</span><span class="amt">' + X(ap.verse) + '</span></div>' +
-      '<div class="kv strong"><span>Reste à verser</span><span class="amt">' + X(ap.reste) + '</span></div>' + (ap.avance ? '<div class="kv"><span>Versé en avance</span><span class="amt">' + X(ap.avance) + '</span></div>' : '');
+      '<div class="kv strong"><span>À verser</span><span class="amt">' + X(ap.reste) + '</span></div>' + (ap.avance ? '<div class="kv"><span>Versé en avance</span><span class="amt">' + X(ap.avance) + '</span></div>' : '');
     if (ap.reste > 0) h += '<button class="btn sm" data-act="pay-q">Enregistrer un versement</button>';
     return h + '</div>';
   }
@@ -595,8 +595,8 @@ nav button.on { color: var(--accent); }
       va.map(function (x) { return '<button class="row" data-act="open-r" data-id="' + x.r.id + '"><span class="row-main"><span class="t">' + E(x.r.nom) + '</span><span class="s">' + x.n + ' personne' + (x.n > 1 ? 's' : '') + '</span></span><span class="amt">' + X(x.reste) + '</span></button>'; }).join('') + '</div></div>';
     var lo = C.lotsOuverts(S);
     if (lo.length) {
-      h += '<div class="card"><h3>Détail en attente</h3><p class="muted">Montants reçus dont le détail par adhérent reste à saisir.</p><div class="list compact">' +
-        lo.map(function (o) { return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s wrap">Reçu le ' + C.frDate(o.date) + ' · ' + E(C.num(o.montantTotal)) + ' · reste ' + E(C.num(o.montant)) + '</span></span><button type="button" class="btn sm" data-act="lot-go" data-id="' + o.id + '">Détailler</button></div>'; }).join('') + '</div></div>';
+      h += '<div class="card"><h3>Détail en attente</h3><p class="muted">Montants reçus dont le détail par adhérent est à saisir.</p><div class="list compact">' +
+        lo.map(function (o) { return '<div class="row" style="cursor:default"><span class="row-main"><span class="t">' + E(o.libelle || 'Montant global') + '</span><span class="s wrap">Reçu le ' + C.frDate(o.date) + ' · ' + E(C.num(o.montantTotal)) + ' · à détailler ' + E(C.num(o.montant)) + '</span></span><button type="button" class="btn sm" data-act="lot-go" data-id="' + o.id + '">Détailler</button></div>'; }).join('') + '</div></div>';
     }
     h += assessCard();
     var ss = C.seancesSorted(S).slice().reverse();
@@ -617,7 +617,7 @@ nav button.on { color: var(--accent); }
     var h = '<div class="seg">' + [['R', 'Encaissement'], ['D', 'Dépense'], ['L', 'Dictée / liste']].map(function (k) { return '<button class="' + (ui.mode === k[0] ? 'on' : '') + '" data-act="mode" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     var lot = ui.lotId ? S.operations.filter(function (o) { return o.id === ui.lotId; })[0] : null;
     if (ui.lotId && (!lot || !lot.montant)) { ui.lotId = null; lot = null; }
-    if (lot) h += '<div class="note">Détail du montant reçu le ' + C.frDate(lot.date) + (lot.libelle ? ' (' + E(lot.libelle) + ')' : '') + ' : reste <strong>' + X(lot.montant) + '</strong> à détailler. Les saisies ci-dessous sont rattachées à ce montant. <button type="button" class="link" data-act="lot-end">Terminer</button></div>';
+    if (lot) h += '<div class="note">Détail du montant reçu le ' + C.frDate(lot.date) + (lot.libelle ? ' (' + E(lot.libelle) + ')' : '') + ' : <strong>' + X(lot.montant) + '</strong> à détailler. Les saisies ci-dessous sont rattachées à ce montant. <button type="button" class="link" data-act="lot-end">Terminer</button></div>';
     if (ui.mode === 'R') h += '<div class="seg2 sm n3" role="group" aria-label="Type de saisie">' + [['un', 'Un adhérent'], ['feuille', 'Feuille'], ['lot', 'Montant global']].filter(function (o) { return !(lot && o[0] === 'lot'); }).map(function (o) { return '<button type="button" class="' + (ui.rMode === o[0] ? 'on' : '') + '" data-act="rmode" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
     return h + (ui.mode === 'R' ? (ui.rMode === 'feuille' ? fFeuille() : ui.rMode === 'lot' && !lot ? fLot() : fR()) : ui.mode === 'D' ? fD() : fL());
   }
@@ -632,11 +632,11 @@ nav button.on { color: var(--accent); }
   function lotCtx() { return ui.lotId ? S.operations.filter(function (o) { return o.id === ui.lotId; })[0] : null; }
   function lotCheck(total) {
     var l = lotCtx(); if (!l) return true;
-    if (total > l.montant) { toast('Ce détail dépasse de ' + C.xaf(total - l.montant) + ' le montant restant. Vérifiez les montants, ou terminez le détail et saisissez la différence à part.'); return false; }
+    if (total > l.montant) { toast('Ce détail dépasse de ' + C.xaf(total - l.montant) + ' le montant à détailler. Vérifiez les montants, ou terminez le détail et saisissez la différence à part.'); return false; }
     return true;
   }
   function lotApply(o) { var l = lotCtx(); if (l) { o.lotId = l.id; o.mode = l.mode; delete o.det; } return o; }
-  function lotAfter() { var l = lotCtx(); C.majLots(S); if (l && !l.montant) { ui.lotId = null; return ' Le montant global est entièrement détaillé.'; } return l ? ' Reste à détailler : ' + C.xaf(l.montant) + '.' : ''; }
+  function lotAfter() { var l = lotCtx(); C.majLots(S); if (l && !l.montant) { ui.lotId = null; return ' Le montant global est entièrement détaillé.'; } return l ? ' À détailler : ' + C.xaf(l.montant) + '.' : ''; }
   function backNote(d) {
     var s = C.seanceCouvrant(S, d); if (!s) return '';
     return '<p class="note">Cette date relève de la ' + C.ordinal(s.numero) + ' mensuelle du ' + C.frDate(s.date) + ', dont le rapport est déjà fait. L\'opération en changera les chiffres. Si l\'argent vient d\'être reçu, prenez la date du jour.</p>';
@@ -703,7 +703,7 @@ nav button.on { color: var(--accent); }
   function prRow(p, sansNom) {
     var m = C.membre(S, p.membreId), r = C.rub(S, p.rubriqueId), x = (C.promessesRubrique(S, p.rubriqueId)[p.membreId] || { items: [] }).items.filter(function (it) { return it.p.id === p.id; })[0];
     var reste = x ? x.reste : p.montant;
-    return '<button class="row" data-act="edit-pr" data-id="' + p.id + '"><span class="row-main"><span class="t">' + E(sansNom ? (r ? r.nom : '?') : (m ? m.nom : 'Adhérent supprimé')) + '</span><span class="s">' + C.frDate(p.date) + (sansNom ? '' : ' · ' + E(r ? r.nom : '?')) + ' · promesse' + (reste ? (reste < p.montant ? ', reste ' + E(C.num(reste)) : '') + ', à verser avant le ' + C.frDate(x ? x.echeance : '') : ', soldée') + '</span></span>' +
+    return '<button class="row" data-act="edit-pr" data-id="' + p.id + '"><span class="row-main"><span class="t">' + E(sansNom ? (r ? r.nom : '?') : (m ? m.nom : 'Adhérent supprimé')) + '</span><span class="s">' + C.frDate(p.date) + (sansNom ? '' : ' · ' + E(r ? r.nom : '?')) + ' · promesse' + (reste ? (reste < p.montant ? ', en attente ' + E(C.num(reste)) : '') + ', à verser avant le ' + C.frDate(x ? x.echeance : '') : ', soldée') + '</span></span>' +
       '<span class="amt">' + E(C.num(p.montant)) + '</span></button>';
   }
   function shProm(id) {
@@ -712,7 +712,7 @@ nav button.on { color: var(--accent); }
     return '<div class="panel-h"><h2>Promesse</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
       '<form class="form card" data-form="Pr" data-id="' + id + '"><p><b>' + E(m ? m.nom : 'Adhérent supprimé') + '</b> · ' + E(r ? r.nom : '?') + '</p>' +
       '<div class="grid2"><label>Date de la promesse<input type="date" id="pr-date" value="' + p.date + '"></label><label>Montant promis (XAF)<input id="pr-mt" inputmode="numeric" value="' + p.montant + '"></label></div>' +
-      (x ? '<p class="muted">' + (x.reste ? 'Reste à verser : <b>' + X(x.reste) + '</b>, attendu au plus tard le ' + C.frDate(x.echeance) + '.' : 'Promesse entièrement versée.') + ' Les versements de ce membre sur cette rubrique, datés après la promesse, en sont déduits.</p>' : '') +
+      (x ? '<p class="muted">' + (x.reste ? 'En attente : <b>' + X(x.reste) + '</b>, au plus tard le ' + C.frDate(x.echeance) + '.' : 'Promesse entièrement versée.') + ' Les versements de ce membre sur cette rubrique, datés après la promesse, en sont déduits.</p>' : '') +
       '<button class="btn primary wide" type="submit">Enregistrer</button><button type="button" class="btn danger" data-act="del-pr" data-id="' + id + '">' + (ui.confirm === 'pr:' + id ? 'Confirmer la suppression' : 'Supprimer la promesse') + '</button></form>';
   }
   function impOptions(sel) {
@@ -844,7 +844,7 @@ nav button.on { color: var(--accent); }
       (m.tel && !C.telWa(m.tel) ? '<p class="note">Numéro incomplet : il faut 9 chiffres, par exemple 6 90 12 34 56. Les relances ne pourront pas lui être envoyées.</p>' : '') +
       segCtl('m-wa', m.sansWa ? 'non' : 'oui', [['oui', 'WhatsApp'], ['non', 'SMS (pas de WhatsApp)']], 'Relances par') +
       segCtl('m-ex', m.exempt ? 'non' : 'oui', [['oui', 'Assujetti'], ['non', 'Non assujetti']], 'Contributions') +
-      '<p class="muted">« Non assujetti », pour le pasteur par exemple : jamais relancé, pas de part du gâteau, rien « à verser » sur son relevé. Ses dons éventuels restent enregistrés.</p>' +
+      '<p class="muted">« Non assujetti », pour le pasteur par exemple : jamais relancé, pas de part du gâteau. Ses dons éventuels restent enregistrés.</p>' +
       '<div class="fld"><span class="fl">Anniversaire</span><div class="grid2"><select id="m-aj" aria-label="Jour"><option value="">Jour</option>' +
       Array.apply(null, Array(31)).map(function (x, i) { var d = C.pad(i + 1); return '<option value="' + d + '"' + (m.anniv && m.anniv.slice(3) === d ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') +
       '</select><select id="m-am" aria-label="Mois"><option value="">Mois</option>' +
@@ -892,7 +892,7 @@ nav button.on { color: var(--accent); }
       (arts.length ? '<div class="list compact">' + arts.map(function (r) {
         var tv = C.ventesArticle(S, r.id);
         return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + tv.qte + ' remis · encaissé ' + E(C.num(tv.paye)) + '</span></span><span class="right">' +
-          (tv.reste ? '<span class="s">Reste à encaisser</span><span class="amt">' + X(tv.reste) + '</span>' : tv.qte ? '<span class="pill ok">Tout payé</span>' : '') + '</span></button>';
+          (tv.reste ? '<span class="s">À encaisser</span><span class="amt">' + X(tv.reste) + '</span>' : tv.qte ? '<span class="pill ok">Tout payé</span>' : '') + '</span></button>';
       }).join('') + '</div>' : '<p class="muted">Règlement intérieur, recueil de cantiques… Notez ici qui a pris un article et qui l\'a payé.</p>');
     groups.forEach(function (g, gi) {
       if (gi === 0) h += artsH;
@@ -908,7 +908,7 @@ nav button.on { color: var(--accent); }
         if (r.type === 'affecte') right = '<span class="s">Solde</span><span class="amt">' + X(C.soldeRubrique(S, r, t)) + '</span>';
         if (C.dateAttendue(r)) right += '<span class="pill due">Date à préciser</span>';
         else if (b) { var p = Math.round(tt.R / b * 100); right = '<span class="amt">' + p + ' %</span><span class="s">de ' + E(C.num(b)) + '</span>'; }
-        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) + (r.type !== 'affecte' ? ' · reste ' + E(C.num(tt.R - tt.D)) : '') : '') + '</span>' +
+        return '<button class="row" data-act="open-r" data-id="' + r.id + '"><span class="row-main"><span class="t">' + E(r.nom) + '</span><span class="s wrap">' + (function () { var pe = C.prochainEvenement(r); return pe ? (C.evenements(r).length > 1 ? 'Prochaine échéance le ' : 'Événement le ') + E(C.frDate(pe.date).slice(0, 5)) + ' · ' : ''; })() + 'Encaissé ' + E(C.num(tt.R)) + (bo ? ' sur ' + E(C.num(bo)) + ' (' + Math.round(tt.R / bo * 100) + ' %)' : '') + (tt.D ? ' · dépensé ' + E(C.num(tt.D)) + (r.type !== 'affecte' ? ' · solde ' + E(C.num(tt.R - tt.D)) : '') : '') + '</span>' +
           (b && r.type !== 'affecte' ? '<span class="bar"><i style="width:' + Math.min(100, Math.round(tt.R / b * 100)) + '%"></i></span>' : '') + '</span><span class="right">' + right + '</span></button>';
       }).join('') + '</div>';
     });
@@ -1027,7 +1027,7 @@ nav button.on { color: var(--accent); }
     if (!list.length) return h + '<p class="empty">' + (r.culte && !C.prochainEvenement(r) ? 'Aucune promesse à relancer.' : 'Tous les adhérents ont contribué.') + '</p>';
     h += '<p class="muted">Touchez « WhatsApp » ou « SMS » : le message s\'ouvre déjà écrit au nom de la personne, il ne reste qu\'à l\'envoyer, puis à revenir ici.' + (sansTel ? ' ' + sansTel + ' sans numéro complet : touchez le nom pour le compléter.' : '') + '</p>';
     return h + '<div class="list">' + list.map(function (x) {
-      var s = (x.cat ? 'Cat. ' + x.cat + ' · ' : '') + (x.motif === 'promesse' ? 'Promesse ' + C.num(x.promis) + ', reste ' + C.num(x.reste) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Pas encore contribué'), btn;
+      var s = (x.cat ? 'Cat. ' + x.cat + ' · ' : '') + (x.motif === 'promesse' ? 'Promesse ' + C.num(x.promis) + (x.reste < x.promis ? ', en attente ' + C.num(x.reste) : '') : x.verse ? 'Versé ' + C.num(x.verse) : 'Pas encore contribué'), btn;
       if (x.relance) s += ' · ' + (x.relance.n > 1 ? x.relance.n + ' relances, dernière le ' : 'relancé le ') + C.frDate(x.relance.date).slice(0, 5) + (x.relance.canal === 'sms' ? ' par SMS' : '');
       if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
       else {
@@ -1053,8 +1053,8 @@ nav button.on { color: var(--accent); }
         '<div class="kv"><span>Encaissé</span><span class="amt in">' + X(bl.R) + '</span></div>' +
         (function () { var dr = C.dataRubrique(S, r.id, r.periode === 'duree' ? { portee: 'tout' } : {}); return dr.parMode ? '<p class="muted" style="margin:0 0 4px">dont ' + E(C.modesTexte(dr.tm)) + '</p>' : ''; })() +
         '<div class="kv"><span>Dépensé</span><span class="amt">' + X(bl.D) + '</span></div>' +
-        '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Reste') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
-        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce reste est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce reste est dans la caisse générale de la chapelle, avec le reste de l\'argent.') + '</p>' +
+        '<div class="kv strong"><span>' + (bl.reste < 0 ? 'Dépassement' : 'Solde') + '</span><span class="amt' + (bl.reste < 0 ? ' out' : '') + '">' + X(Math.abs(bl.reste)) + '</span></div>' +
+        '<p class="muted">' + (bl.reserve ? 'Fonds affecté : ce solde est mis à part dans la caisse pour cette rubrique.' : bl.reste < 0 ? 'Les dépenses de cette rubrique dépassent ce qui a été encaissé : la différence a été prise sur la caisse générale.' : 'Ce solde est dans la caisse générale de la chapelle, avec l\'ensemble de l\'argent.') + '</p>' +
         (bl.reste > 0 && !r.anniv && ui.remise !== r.id ? '<button type="button" class="btn sm wide" data-act="remise-open" data-id="' + r.id + '">Préparer la remise</button>' : '') + '</div>';
       if (bl.reste > 0 && !r.anniv && ui.remise === r.id) h += remiseBloc(r);
     }
@@ -1066,7 +1066,7 @@ nav button.on { color: var(--accent); }
       var pRub = (S.promesses || []).filter(function (p) { return p.rubriqueId === r.id; });
       if (pRub.length) {
         var pq = C.promessesRubrique(S, r.id), pT = Object.keys(pq).reduce(function (a, k) { return { p: a.p + pq[k].promis, r: a.r + pq[k].reste }; }, { p: 0, r: 0 });
-        h += '<div class="sec-h"><h3>Promesses</h3><span class="amt">' + X(pT.p) + '</span></div><p class="muted">' + pRub.length + ' promesse' + (pRub.length > 1 ? 's' : '') + ' · reste à verser ' + X(pT.r) + '. Rien de cela n\'est en caisse tant que ce n\'est pas versé.</p>' +
+        h += '<div class="sec-h"><h3>Promesses</h3><span class="amt">' + X(pT.p) + '</span></div><p class="muted">' + pRub.length + ' promesse' + (pRub.length > 1 ? 's' : '') + ' · en attente de versement ' + X(pT.r) + '. Rien de cela n\'est en caisse tant que ce n\'est pas versé.</p>' +
           '<div class="list">' + pRub.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).map(function (p) { return prRow(p); }).join('') + '</div>';
       }
       h += '<h3>' + (r.liste === 'etat' ? 'État pour le groupe' : 'Liste pour le groupe') + '</h3>' + listeCtrls(id) + docBar('etat', id) + waBtn(id);
@@ -1077,8 +1077,8 @@ nav button.on { color: var(--accent); }
     if (r.ouverte !== false) {
       h += '<div class="card"><h3>Clôture</h3><p class="muted">' + (r.vente ? 'Quand la vente est terminée et que tout est encaissé, clôturez l\'article : il disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.' : 'Quand la collecte est terminée et la liste définitive envoyée, clôturez la rubrique : elle disparaît des choix de saisie, puis passe aux archives à l\'exercice suivant. Ses chiffres restent dans les rapports.') + '</p>' +
         (sold ? '<p class="note">Le solde de ce fonds est encore de ' + X(sold) + '. Enregistrez d\'abord la remise de l\'enveloppe : une dépense imputée à cette rubrique.</p>'
-          : (function () { if (r.vente || r.divers || r.type === 'affecte') return ''; var bc = C.bilanRubrique(S, r); return bc.reste > 0 ? '<p class="note">Il reste ' + X(bc.reste) + ' sur cette rubrique. Si cet argent doit être remis (enveloppe d\'un mariage, d\'un deuil…), enregistrez d\'abord la remise : une dépense imputée à cette rubrique.</p>' : ''; })()) +
-        (function () { var cq = C.promessesRubrique(S, r.id), cr = Object.keys(cq).reduce(function (a, k) { return a + cq[k].reste; }, 0); return cr ? '<p class="note">' + X(cr) + ' de promesses restent à verser. Après la clôture, leurs versements ne pourront plus être saisis sur cette rubrique.</p>' : ''; })() +
+          : (function () { if (r.vente || r.divers || r.type === 'affecte') return ''; var bc = C.bilanRubrique(S, r); return bc.reste > 0 ? '<p class="note">Le solde de cette rubrique est de ' + X(bc.reste) + '. Si cet argent doit être remis (enveloppe d\'un mariage, d\'un deuil…), enregistrez d\'abord la remise : une dépense imputée à cette rubrique.</p>' : ''; })()) +
+        (function () { var cq = C.promessesRubrique(S, r.id), cr = Object.keys(cq).reduce(function (a, k) { return a + cq[k].reste; }, 0); return cr ? '<p class="note">' + X(cr) + ' de promesses sont en attente de versement. Après la clôture, leurs versements ne pourront plus être saisis sur cette rubrique.</p>' : ''; })() +
         '<button type="button" class="btn sm" data-act="clot-r" data-id="' + id + '">' + (ui.confirm === 'clot:' + id ? 'Confirmer la clôture' : r.vente ? 'Clôturer l\'article' : 'Clôturer la rubrique') + '</button></div>';
     } else h += '<div class="card"><p class="muted">Rubrique clôturée' + (r.dateCloture ? ' le ' + C.frDate(r.dateCloture) : '') + '.</p><button type="button" class="btn sm" data-act="rouv-r" data-id="' + id + '">Rouvrir la rubrique</button></div>';
     if (!nOps) h += '<button type="button" class="btn sm danger" data-act="del-r" data-id="' + id + '">' + (ui.confirm === 'delr:' + id ? 'Confirmer la suppression' : 'Supprimer ' + (r.vente ? 'cet article' : 'cette rubrique') + ', qui n\'a aucune opération') + '</button>';
@@ -1110,7 +1110,7 @@ nav button.on { color: var(--accent); }
     h += '<div class="card"><h2>Relevé d\'un adhérent</h2><p class="muted">Tout ce qu\'il a versé sur l\'exercice, rubrique par rubrique.</p>' + pickField('e-mem', 'mem', ui.etat.membre) + docBar('releve', 'sel') + '</div>';
     h += '<div class="card" id="carte-adh"><h2>Liste des adhérents</h2><p class="muted">Tous les adhérents, inscrits ou non, par ordre alphabétique, avec leur fonction au bureau et leur inscription.</p>' +
       segCtl('adh-tel', ui.adhTel || 'non', [['non', 'Sans les téléphones'], ['oui', 'Avec les téléphones']]) + docBar('adherents', '') + '<button class="btn sm wide" data-act="wa" data-kind="adherents">Copier le texte pour WhatsApp</button></div>';
-    h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, reste dû à la paroisse, mouvements et signatures.</p>' +
+    h += '<div class="card form"><h2>État de passation</h2><p class="muted">Remise de la trésorerie au successeur : fonds remis, fonds affectés, montant dû à la paroisse, mouvements et signatures.</p>' +
       '<label>Trésorier entrant (facultatif)<input id="p-ent" value="' + E(ui.etat.entrant || '') + '" autocomplete="off" placeholder="Nom du successeur"></label>' + docBar('passation', '') + '</div>';
     h += '<div class="card"><h2>Situation de la caisse</h2><p class="muted">Solde, fonds affectés et mouvements de l\'exercice à ce jour, pour le président ou le bureau.</p>' + docBar('situation', '') + '</div>';
     return h;
@@ -1123,7 +1123,7 @@ nav button.on { color: var(--accent); }
     h += '<form class="card form" data-form="Ex"><h3>Exercice en cours</h3><label>Libellé<input id="x-lib" value="' + E(e.libelle) + '"></label><div class="grid2"><label>Début<input type="date" id="x-deb" value="' + e.debut + '"></label><label>Fin<input type="date" id="x-fin" value="' + e.fin + '"></label></div>' +
       '<button class="btn primary wide" type="submit">Enregistrer l\'exercice</button><button type="button" class="btn sm" data-act="new-ex">' + (ui.confirm === 'newex' ? 'Confirmer l\'ouverture de l\'exercice suivant' : 'Ouvrir l\'exercice suivant') + '</button></form>';
     h += '<form class="card form" data-form="Pass"><h3>Solde de départ</h3><p class="muted">Le solde convenu avec le trésorier sortant à la passation, et sa date. Les opérations antérieures ne sont pas comptées.</p><p class="muted">Ce qui vous a été remis :</p><div class="grid2"><label>Espèces (XAF)<input id="p-e" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + '"></label><label>Orange Money (XAF)<input id="p-om" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialOM || 0) + '"></label></div>' +
-      '<p class="muted">Ce que le trésorier sortant doit encore remettre :</p><div class="grid2"><label>Reste dû (XAF)<input id="p-ar" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialAR || 0) + '"></label><label>Trésorier sortant<input id="p-det" autocomplete="off" placeholder="Son nom" value="' + E(c.detInitial || '') + '"></label></div>' +
+      '<p class="muted">Ce que le trésorier sortant doit encore remettre :</p><div class="grid2"><label>Encore dû (XAF)<input id="p-ar" class="p-sol" inputmode="numeric" value="' + (c.soldeInitialAR || 0) + '"></label><label>Trésorier sortant<input id="p-det" autocomplete="off" placeholder="Son nom" value="' + E(c.detInitial || '') + '"></label></div>' +
       '<p class="bud-total"><span>Solde convenu</span><strong id="p-tot">' + X((c.soldeInitialE === undefined ? (c.soldeInitial || 0) : c.soldeInitialE) + (c.soldeInitialOM || 0) + (c.soldeInitialAR || 0)) + '</strong></p>' +
       '<label>Date<input type="date" id="p-date" value="' + c.dateInitial + '"></label>' +
       (c.soldeInitialAR ? '<p class="muted">Quand le trésorier sortant remet de l\'argent, ne changez pas ces montants : touchez « Reçu » dans l\'onglet Caisse.</p>' : '') +
@@ -1211,7 +1211,7 @@ nav button.on { color: var(--accent); }
     var tv = C.ventesArticle(S, r.id), px = r.montantDefaut || 0;
     var h = '<p class="muted">Article en vente' + (px ? ' · prix habituel ' + X(px) : '') + ' · argent ' + (r.type === 'affecte' ? 'à reverser' : 'à la chapelle') + '</p>' +
       '<div class="card"><div class="kv"><span>Exemplaires remis</span><span class="amt">' + tv.qte + '</span></div><div class="kv"><span>Total dû</span><span class="amt">' + X(tv.du) + '</span></div>' +
-      '<div class="kv"><span>Encaissé</span><span class="amt">' + X(tv.paye) + '</span></div><div class="kv strong"><span>Reste à encaisser</span><span class="amt">' + X(tv.reste) + '</span></div></div>';
+      '<div class="kv"><span>Encaissé</span><span class="amt">' + X(tv.paye) + '</span></div><div class="kv strong"><span>À encaisser</span><span class="amt">' + X(tv.reste) + '</span></div></div>';
     if (tv.qte) h += '<h3>Listes</h3>' + segCtl('vf', ui.vFiltre || 'doit', [['doit', 'Pas encore payé'], ['paye', 'Ont payé'], ['tous', 'Tous']]) +
       docBar('ventes', r.id) + '<button class="btn sm wide" data-act="wa" data-kind="ventes" data-id="' + r.id + '">Copier le texte pour WhatsApp</button>';
     if (r.ouverte !== false) h += '<form class="form card" data-form="Vt" data-id="' + r.id + '"><h3>Remettre l\'article à une personne</h3>' +
@@ -1261,7 +1261,7 @@ nav button.on { color: var(--accent); }
     var h = '<div class="card"><h3>Reversement</h3>' +
       '<div class="kv"><span>Argent à reverser à</span><span>' + (r.beneficiaire ? '<b>' + E(r.beneficiaire) + '</b>' : '<span class="oblig">à préciser</span>') + '</span></div>' +
       '<div class="kv"><span>Encaissé</span><span class="amt">' + X(tv.paye) + '</span></div><div class="kv"><span>Déjà reversé</span><span class="amt">' + X(rev) + '</span></div>' +
-      '<div class="kv strong"><span>Reste à reverser</span><span class="amt">' + X(reste) + '</span></div>';
+      '<div class="kv strong"><span>À reverser</span><span class="amt">' + X(reste) + '</span></div>';
     if (revs.length) h += '<div class="list compact">' + revs.map(function (o) {
       return '<button class="row" data-act="edit-op" data-id="' + o.id + '"><span class="row-main"><span class="t">' + E(o.libelle || 'Reversement') + '</span><span class="s">' + C.frDate(o.date) + '</span></span><span class="amt out">−&nbsp;' + E(C.num(o.montant)) + '</span></button>'; }).join('') + '</div>';
     if (reste > 0 || !r.beneficiaire) h += '<form class="form" data-form="Rev" data-id="' + r.id + '"><h3>Enregistrer un reversement</h3>' +
@@ -1275,7 +1275,7 @@ nav button.on { color: var(--accent); }
     var h = '<div class="panel-h"><h2>' + E(l.nom) + '</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
       '<p class="muted">' + E(r.nom) + (l.membreId ? '' : ' · personne extérieure') + '</p>' +
       '<div class="card"><div class="kv"><span>Exemplaires pris</span><span class="amt">' + l.qte + '</span></div><div class="kv"><span>Dû</span><span class="amt">' + X(l.du) + '</span></div>' +
-      '<div class="kv"><span>Payé</span><span class="amt">' + X(l.paye) + '</span></div><div class="kv strong"><span>' + (l.reste < 0 ? 'Trop-perçu' : 'Reste à payer') + '</span><span class="amt">' + X(Math.abs(l.reste)) + '</span></div></div>';
+      '<div class="kv"><span>Payé</span><span class="amt">' + X(l.paye) + '</span></div><div class="kv strong"><span>' + (l.reste < 0 ? 'Trop-perçu' : 'À payer') + '</span><span class="amt">' + X(Math.abs(l.reste)) + '</span></div></div>';
     if (l.reste > 0) h += '<form class="form card" data-form="VtPay" data-id="' + E(sid) + '"><h3>Enregistrer un paiement</h3>' +
       '<div class="grid2"><label>Date<input type="date" id="vp-date" value="' + C.today() + '" required></label><label>Montant (XAF)<input id="vp-mt" inputmode="numeric" value="' + l.reste + '"></label></div>' +
       payChamps('vp') + '<button class="btn primary wide" type="submit">Enregistrer le paiement</button></form>';
@@ -1396,7 +1396,7 @@ nav button.on { color: var(--accent); }
     else {
       h += '<p class="muted">Fêtés : ' + fetesTexte(gm) + '.</p>' + gateauResume(gm);
       if (!gm.tenue) h += '<div class="list">' + gm.lignes.map(function (x) {
-        var s2 = x.paye ? 'Part payée ' + C.num(x.verse) : x.verse ? 'Versé ' + C.num(x.verse) + ', reste ' + C.num(x.reste) : 'Part pas encore payée', btn;
+        var s2 = x.paye ? 'Part payée ' + C.num(x.verse) : x.verse ? 'Versé ' + C.num(x.verse) : 'Part pas encore payée', btn;
         if (x.relance) s2 += ' · relancé le ' + C.frDate(x.relance.date).slice(0, 5);
         if (x.paye) btn = '<span class="pill ok">Payé</span>';
         else if (!x.tel) btn = '<span class="pill due">Numéro à compléter</span>';
@@ -1432,19 +1432,34 @@ nav button.on { color: var(--accent); }
   }
 
   /* Catégories (objectif par membre) et versé repris d'avant LB ACH, par une liste collée. */
+  /* Versé repris membre par membre, pour corriger un montant sans recoller toute la liste. Chaque correction est gardée (date, avant, après). */
+  function repListe(r) {
+    var rp = r.reprise, ed = ui.repEd && ui.repEd.rid === r.id ? ui.repEd.mid : null;
+    var h = '<details class="more" id="rep-liste"' + (ui.repEd && ui.repEd.rid === r.id ? ' open' : '') + '><summary>Corriger un montant versé au ' + C.frDate(rp.date) + '</summary><p class="muted">Touchez un adhérent pour corriger son montant. 0 retire son versé.</p><div class="list compact">';
+    S.membres.slice().sort(C.byName).forEach(function (m) {
+      var v = (rp.m || {})[m.id] || 0, cr = (rp.corr || []).filter(function (x) { return x.mid === m.id; }).pop();
+      var sub = cr ? 'Corrigé le ' + C.frDate(cr.date) + ', avant ' + C.num(cr.avant) : '';
+      if (ed === m.id) h += '<div class="imp-row" style="padding:10px 12px"><b>' + E(m.nom) + '</b>' + (sub ? '<span class="muted">' + E(sub) + '</span>' : '') +
+        '<label>Versé au ' + C.frDate(rp.date) + ' (XAF)<input id="rep-mt" inputmode="numeric" autocomplete="off" value="' + (v ? E(C.num(v)) : '0') + '"></label>' +
+        '<div class="grid2"><button type="button" class="btn primary" data-act="rep-ok" data-id="' + r.id + '" data-m="' + m.id + '">Enregistrer</button><button type="button" class="btn" data-act="rep-annul">Annuler</button></div></div>';
+      else h += '<button type="button" class="row" data-act="rep-mod" data-id="' + r.id + '" data-m="' + m.id + '"><span class="row-main"><span class="t">' + E(m.nom) + '</span>' + (sub ? '<span class="s">' + E(sub) + '</span>' : '') + '</span><span class="amt">' + E(C.num(v)) + '</span></button>';
+    });
+    return h + '</div></details>';
+  }
   function objectifsBloc(r) {
     var o = r.objectifs || {}, rp = r.reprise || {}, imp = ui.objImp && ui.objImp.rid === r.id ? ui.objImp : null;
     var clas = Object.keys(o.m || {}).filter(function (id) { return C.membre(S, id) && C.catMembre(r, id); });
     var nRep = Object.keys(rp.m || {}).filter(function (id) { return C.membre(S, id); }), totRep = nRep.reduce(function (a, id) { return a + rp.m[id]; }, 0);
-    var h = '<details class="more card" id="obj-card"' + (imp ? ' open' : '') + '><summary>Catégories et situation de départ' + (clas.length ? ' · ' + clas.length + ' membres classés' : '') + '</summary>';
+    var h = '<details class="more card" id="obj-card"' + (imp || (ui.repEd && ui.repEd.rid === r.id) ? ' open' : '') + '><summary>Catégories et situation de départ' + (clas.length ? ' · ' + clas.length + ' membres classés' : '') + '</summary>';
     if (clas.length) {
       var parC = {}; clas.forEach(function (id) { var c = C.catMembre(r, id); parC[c] = (parC[c] || 0) + 1; });
       var nPe = Object.keys(o.perso || {}).filter(function (id) { return C.membre(S, id); }).length;
       h += '<p>Objectif par catégorie : <b>' + E(C.texteCategories(r)) + '</b>.' + (nPe ? ' ' + nPe + ' objectif' + (nPe > 1 ? 's' : '') + ' fixé' + (nPe > 1 ? 's' : '') + ' individuellement.' : '') + '<br>' + C.CATS.filter(function (c) { return parC[c]; }).map(function (c) { return 'Catégorie ' + c + ' : ' + parC[c] + ' membre' + (parC[c] > 1 ? 's' : ''); }).join(' · ') + '.</p>';
       var sans = S.membres.filter(function (m) { return !m.exempt && !C.catMembre(r, m.id); }).sort(C.byName);
-      if (sans.length) h += '<p class="muted">Sans catégorie (' + sans.length + ') : ' + sans.map(function (m) { return E(m.nom); }).join(', ') + '. Ils figurent dans les listes avec leur versé, sans objectif ni reste.</p>';
+      if (sans.length) h += '<p class="muted">Sans catégorie (' + sans.length + ') : ' + sans.map(function (m) { return E(m.nom); }).join(', ') + '. Ils figurent dans les listes avec leur versé, sans objectif.</p>';
     }
     if (nRep.length) h += '<p>Versé jusqu\'au ' + C.frDate(rp.date || '') + ', déjà remis : <b>' + X(totRep) + '</b> pour ' + nRep.length + ' membre' + (nRep.length > 1 ? 's' : '') + '. Ce montant compte dans le total de chacun, pas dans la caisse ni dans le rapport.</p>';
+    if (!imp && rp.date) h += repListe(r);
     if (!imp) {
       h += '<p class="muted">Collez la liste, une ligne par membre : « NOM Prénom ; A ; 130 000 » (nom, catégorie, versé à la date de la situation). Pour un objectif propre à un membre, ajoutez « ; objectif 25 000 ». Une ligne « Catégorie A : 500 000 » donne le montant d\'une catégorie, une ligne « Situation au 29/11/2026 » la date du versé, et une ligne qui commence par # est ignorée.</p>' +
         '<label>Liste<textarea id="obj-txt" rows="7" placeholder="Situation au 29/11/2026&#10;Catégorie A : 500 000&#10;NOM Prénom ; A ; 130 000">' + E(ui.objTxt || '') + '</textarea></label>' +
@@ -1480,7 +1495,7 @@ nav button.on { color: var(--accent); }
     return h + '<div class="list">' + d.rows.map(function (x) {
       var o = x.o, r = C.rub(S, o.rubriqueId), m = o.membreId ? C.membre(S, o.membreId) : null, t, s = C.frDate(o.date);
       if (o.sens === 'T') t = o.de === 'AR' ? 'Remise des fonds par ' + (o.det || '?') : o.de === 'OM' ? 'Retrait Orange Money' : 'Dépôt sur Orange Money';
-      else if (o.lot) { t = o.libelle || 'Montant global'; s += ' · reste à détailler'; }
+      else if (o.lot) { t = o.libelle || 'Montant global'; s += ' · à détailler'; }
       else if (o.sens === 'D') { t = o.libelle || (r ? (r.libDepense || r.nom) : 'Dépense'); s += ' · dépense' + (r ? ' · ' + r.nom : ''); }
       else { t = m ? m.nom : 'Collecte globale'; s += ' · ' + (r ? r.nom : '?'); }
       if (o.mode === 'AR' && o.sens !== 'T') s += ' · détenu par ' + (o.det || '?');
@@ -1514,7 +1529,7 @@ nav button.on { color: var(--accent); }
     if (o.lot) {
       var nd = S.operations.filter(function (x) { return x.lotId === o.id; }).length;
       return '<div class="panel-h"><h2>Montant global</h2><button class="btn sm ghost" data-act="close-sheet">Fermer</button></div>' +
-        '<form class="form card" data-form="LotEd" data-id="' + id + '"><p class="muted">' + nd + ' contribution' + (nd > 1 ? 's' : '') + ' déjà détaillée' + (nd > 1 ? 's' : '') + ', reste ' + X(o.montant) + ' à détailler.</p>' +
+        '<form class="form card" data-form="LotEd" data-id="' + id + '"><p class="muted">' + nd + ' contribution' + (nd > 1 ? 's' : '') + ' déjà détaillée' + (nd > 1 ? 's' : '') + ', ' + X(o.montant) + ' à détailler.</p>' +
         '<div class="grid2"><label>Date<input type="date" id="le-date" value="' + o.date + '"></label><label>Montant reçu (XAF)<input id="le-mt" inputmode="numeric" value="' + o.montantTotal + '"></label></div>' +
         '<label>Objet<input id="le-lib" value="' + E(o.libelle || '') + '"></label>' + segCtl('le-mode', o.mode === 'OM' ? 'OM' : 'E', [['E', 'Reçu en espèces'], ['OM', 'Reçu par Orange Money']]) +
         '<button class="btn primary wide" type="submit">Enregistrer</button>' + (o.montant ? '<button type="button" class="btn" data-act="lot-go" data-id="' + id + '">Détailler</button>' : '') +
@@ -1781,7 +1796,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     if (a === 'pay-q') {
       var ap = C.assessParoisse(S, ex(), C.today()), due = ap.rows.filter(function (x) { return x.reste > 0; })[0];
       ui.tab = 'saisie'; ui.mode = 'D'; ui.rubD = ap.rub.id; ui.dLib = ''; ui.dMt = due ? String(due.reste) : ''; ui.date = C.today();
-      render(); window.scrollTo(0, 0); if (due) toast('Montant proposé : reste du ' + C.trimLabel(due.t.num)); return;
+      render(); window.scrollTo(0, 0); if (due) toast('Montant proposé : solde du ' + C.trimLabel(due.t.num)); return;
     }
     if (a === 'pick-motif') { var mv = ui.motifList[Number(b.dataset.i)] || ''; ui.dLib = mv; var li = $('#d-lib'); if (li) li.value = mv; $('#d-sugg').innerHTML = motifSugg(mv); var dm = $('#d-mt'); if (dm) dm.focus(); return; }
     if (a === 'sans-nom') { ui.sansNom = true; ui.membreSel = null; ui.mq = ''; render(); return; }
@@ -1931,6 +1946,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
         if (rf.objectifs && rf.objectifs.m && rf.objectifs.m[id]) { if (!rf.objectifs.m[tgt]) rf.objectifs.m[tgt] = rf.objectifs.m[id]; delete rf.objectifs.m[id]; }
         if (rf.objectifs && rf.objectifs.perso && rf.objectifs.perso[id]) { if (!rf.objectifs.perso[tgt]) rf.objectifs.perso[tgt] = rf.objectifs.perso[id]; delete rf.objectifs.perso[id]; }
         if (rf.reprise && rf.reprise.m && rf.reprise.m[id]) { rf.reprise.m[tgt] = (rf.reprise.m[tgt] || 0) + rf.reprise.m[id]; delete rf.reprise.m[id]; }
+        if (rf.reprise && rf.reprise.corr) rf.reprise.corr.forEach(function (x) { if (x.mid === id) x.mid = tgt; });
       });
       (S.relances || []).forEach(function (x) { if (x.membreId === id) x.membreId = tgt; });
       (src.inscrits || []).forEach(function (x) { dst.inscrits = dst.inscrits || []; if (dst.inscrits.indexOf(x) < 0) dst.inscrits.push(x); });
@@ -1977,6 +1993,21 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       ui.objTxt = ot; orr.rid = id; ui.objImp = orr; renderSheet(); return;
     }
     if (a === 'obj-pick') { var ox = ui.objImp && ui.objImp.lignes[Number(b.dataset.i)]; if (ox) { ox.membreId = id; renderSheet(); } return; }
+    if (a === 'rep-mod') { ui.repEd = { rid: id, mid: b.dataset.m }; renderSheet(); var ri = $('#rep-mt'); if (ri) { ri.focus(); ri.select(); } return; }
+    if (a === 'rep-annul') { ui.repEd = null; renderSheet(); return; }
+    if (a === 'rep-ok') {
+      var rr = C.rub(S, id), rmid = b.dataset.m, rm = C.membre(S, rmid), rtx = ($('#rep-mt') ? $('#rep-mt').value : '').trim();
+      if (!rr || !rr.reprise || !rm) return;
+      var rv = amountIn(rtx);
+      if (rtx && !/^[\d\s.,  ]+$/.test(rtx)) { toast('Montant non compris : tapez par exemple 120 000.'); manque($('#rep-mt')); return; }
+      rr.reprise.m = rr.reprise.m || {};
+      var rav = rr.reprise.m[rmid] || 0;
+      if (rv === rav) { ui.repEd = null; renderSheet(); toast('Montant inchangé.'); return; }
+      if (rv) rr.reprise.m[rmid] = rv; else delete rr.reprise.m[rmid];
+      (rr.reprise.corr = rr.reprise.corr || []).push({ mid: rmid, date: C.today(), avant: rav, apres: rv });
+      ui.repEd = { rid: id, mid: null };
+      commit(rm.nom + ' : versé au ' + C.frDate(rr.reprise.date) + ' corrigé, ' + C.num(rav) + ' → ' + C.num(rv) + '.'); return;
+    }
     if (a === 'obj-annul') { ui.objImp = null; renderSheet(); toast('Liste annulée : rien n\'a été enregistré.'); return; }
     if (a === 'obj-ok') {
       var or2 = C.rub(S, id), oi = ui.objImp; if (!or2 || !oi) return;
@@ -2462,7 +2493,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       pc.soldeInitialE = pe; pc.soldeInitialOM = po; pc.soldeInitialAR = par; pc.detInitial = par ? pdet : ''; pc.soldeInitial = pe + po + par; pc.dateInitial = v('#p-date') || pc.dateInitial;
       if (C.aRecevoir(S, '9999-12-31').some(function (x) { return x.montant < 0; })) {
         pc.soldeInitialE = pOld.E; pc.soldeInitialOM = pOld.OM; pc.soldeInitialAR = pOld.AR; pc.detInitial = pOld.det; pc.soldeInitial = pOld.tot; pc.dateInitial = pOld.date; pRen.forEach(function (o) { o.det = pOld.det; });
-        toast('Le trésorier sortant a déjà remis plus que ce reste dû. Laissez le montant convenu à la passation.'); return;
+        toast('Le trésorier sortant a déjà remis plus que ce montant dû. Laissez le montant convenu à la passation.'); return;
       }
       commit('Solde de départ enregistré : ' + C.xaf(pc.soldeInitial)); return;
     }

@@ -696,16 +696,16 @@ var Core = (function () {
     if (d.anon) body.push(['', 'Collecte globale', num(d.anon)]);
     if (d.glob) { if (d.collectes.length) blocks.push({ t: 'table', caption: 'Collectes', widths: [0.1, 0.6, 0.3], align: ['center', 'left', 'right'], head: ['N°', 'Date de la collecte', 'Montant (XAF)'], body: d.collectes.map(function (c, i) { return [pad(i + 1), frDate(c.date), num(c.montant)]; }), foot: ['', 'Total collecté', num(d.totR)] }); else blocks.push(P([T('Aucune collecte enregistrée à ce jour.')])); }
     else if (body.length && d.situation) {
-      // Situation par membre : catégorie, objectif, versé (repris compris), promesse, reste à verser en rouge foncé
+      // Situation par membre : catégorie, objectif, versé (repris compris), promesse
       var cel0 = function (v) { return v ? num(v) : ''; }, hO = d.obj, hP = !!d.totP;
-      var headS = ['N°', 'Noms et prénoms'].concat(hO ? ['Cat.', 'Objectif'] : []).concat(['Versé']).concat(hP ? ['Promesse'] : []).concat(hO ? ['Reste'] : []);
-      var bodyS = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(hO ? [l.cat, cel0(l.obj)] : []).concat([num(l.montant)]).concat(hP ? [cel0(l.prom)] : []).concat(hO ? [l.obj ? num(l.reste) : ''] : []); });
-      if (d.anon) bodyS.push(['', 'Collecte globale'].concat(hO ? ['', ''] : []).concat([num(d.anon)]).concat(hP ? [''] : []).concat(hO ? [''] : []));
-      var nNum = (hO ? 2 : 0) + 1 + (hP ? 1 : 0), wN = nNum >= 4 ? 0.14 : nNum === 3 ? 0.16 : nNum === 2 ? 0.17 : 0.22, wCat = hO ? 0.06 : 0;
-      var wS = [0.06, 1 - 0.06 - wCat - nNum * wN].concat(hO ? [wCat, wN] : []).concat([wN]).concat(hP ? [wN] : []).concat(hO ? [wN] : []);
-      blocks.push({ t: 'table', caption: 'Contributions', widths: wS, align: ['center', 'left'].concat(hO ? ['center', 'right'] : []).concat(['right']).concat(hP ? ['right'] : []).concat(hO ? ['right'] : []),
-        head: headS, body: bodyS, rouge: hO ? headS.length - 1 : undefined, coupe: true,
-        foot: ['', 'Total'].concat(hO ? ['', num(d.totObj)] : []).concat([num(d.totV)]).concat(hP ? [num(d.totP)] : []).concat(hO ? [num(d.totReste)] : []) });
+      var headS = ['N°', 'Noms et prénoms'].concat(hO ? ['Cat.', 'Objectif'] : []).concat(['Versé']).concat(hP ? ['Promesse'] : []);
+      var bodyS = d.lignes.map(function (l, i) { return [pad(i + 1), l.nom].concat(hO ? [l.cat, cel0(l.obj)] : []).concat([num(l.montant)]).concat(hP ? [cel0(l.prom)] : []); });
+      if (d.anon) bodyS.push(['', 'Collecte globale'].concat(hO ? ['', ''] : []).concat([num(d.anon)]).concat(hP ? [''] : []));
+      var nNum = (hO ? 1 : 0) + 1 + (hP ? 1 : 0), wN = nNum >= 4 ? 0.14 : nNum === 3 ? 0.16 : nNum === 2 ? 0.17 : 0.22, wCat = hO ? 0.06 : 0;
+      var wS = [0.06, 1 - 0.06 - wCat - nNum * wN].concat(hO ? [wCat, wN] : []).concat([wN]).concat(hP ? [wN] : []);
+      blocks.push({ t: 'table', caption: 'Contributions', widths: wS, align: ['center', 'left'].concat(hO ? ['center', 'right'] : []).concat(['right']).concat(hP ? ['right'] : []),
+        head: headS, body: bodyS, coupe: true,
+        foot: ['', 'Total'].concat(hO ? ['', num(d.totObj)] : []).concat([num(d.totV)]).concat(hP ? [num(d.totP)] : []) });
     }
     else if (body.length && (d.parMode || d.totP)) {
       var ks = ['E', 'OM', 'CH', 'AR'].filter(function (k) { return d.tm[k]; }), lib = { E: 'Espèces', OM: 'Orange Money', CH: 'Chèques', AR: 'À recevoir' }, cel = function (v) { return v ? num(v) : ''; };
@@ -738,13 +738,12 @@ var Core = (function () {
     }
     else items.push({ level: 0, runs: [T(d.totP ? 'Total reçu : ' : 'Total collecté : '), T(xaf(d.totR), { b: true })].concat(d.parMode ? [T(' (' + modesTexte(d.tm) + ')')] : []) });
     if (d.totP) {
-      items.push({ level: 0, runs: [T('Promesses restant à verser : '), T(xaf(d.totP), { b: true })] });
+      items.push({ level: 0, runs: [T('Promesses en attente de versement : '), T(xaf(d.totP), { b: true })] });
       items.push({ level: 0, runs: [T('Total général, promesses comprises : '), T(xaf(d.totG), { b: true })] });
     }
     if (d.obj && d.lignes.some(function (l) { return /\*/.test(l.cat); })) items.push({ level: 0, runs: [T('* Objectif fixé individuellement.')] });
     if (d.obj) {
       items.push({ level: 0, runs: [T('Objectif total : '), T(xaf(d.totObj), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totV, d.totObj, true) + ' %', { b: true })] });
-      items.push({ level: 0, runs: [T('Reste à verser pour atteindre les objectifs : '), T(xaf(d.totReste), { b: true, col: '8B0000' })] });
     }
     if (d.budget && (!d.tout || d.r.type === 'affecte')) items.push({ level: 0, runs: [T(d.r.type === 'affecte' ? 'Objectif de la collecte : ' : 'Objectif de l\'exercice : '), T(xaf(d.budget), { b: true }), T(', soit un taux de réalisation de '), T(pct(d.totR, d.budget, true) + ' %', { b: true })] });
     if (d.def) {
@@ -818,7 +817,7 @@ var Core = (function () {
     else {
       var mt = function (m) { var p = [['OM', 'OM'], ['E', 'espèces'], ['CH', 'chèque'], ['AR', 'à recevoir']].filter(function (k) { return m[k[0]]; }); return !d.parMode || !p.length ? '' : p.length === 1 ? ' (' + p[0][1] + ')' : ' (' + p.map(function (k) { return k[1] + ' ' + num(m[k[0]]); }).join(' + ') + ')'; };
       var pm = function (l) { return l.prom ? (l.montant ? ' + ' : '') + num(l.prom) + ' promesse' : ''; };
-      if (d.lignes.length && d.situation) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + (l.cat ? ' (' + l.cat + ')' : '') + ' : ' + num(l.montant) + (l.prom ? ' + ' + num(l.prom) + ' promesse' : '') + (l.obj ? (l.reste ? ', reste ' + num(l.reste) : ', objectif atteint') : '')); });
+      if (d.lignes.length && d.situation) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + (l.cat ? ' (' + l.cat + ')' : '') + ' : ' + num(l.montant) + (l.prom ? ' + ' + num(l.prom) + ' promesse' : '') + (l.obj && !l.reste ? ', objectif atteint' : '')); });
       else if (d.lignes.length) d.lignes.forEach(function (l, i) { out.push((i + 1) + '. ' + l.nom + ' : ' + (l.montant || !l.prom ? num(l.montant) + mt(l.modes) : '') + pm(l)); });
       else out.push('Aucune contribution enregistrée à ce jour.');
       if (d.anon) out.push('Collecte globale : ' + num(d.anon));
@@ -828,7 +827,7 @@ var Core = (function () {
     if (d.totAvant) out.push('*Versé jusqu\'au ' + frDate(d.repDate) + ' (déjà remis) : ' + xaf(d.totAvant) + '*', '*Reçu depuis : ' + xaf(d.totR) + '*', '*Total versé : ' + xaf(d.totV) + '*');
     if (d.totP) { if (!d.totAvant) out.push('*Total reçu : ' + xaf(d.totR) + '*'); out.push('*Total promesses : ' + xaf(d.totP) + '*', '*Total général : ' + xaf(d.totG) + '*'); }
     else if (!d.totAvant) out.push('*Total collecté : ' + xaf(d.totR) + '*');
-    if (d.obj) out.push('*Objectif total : ' + xaf(d.totObj) + '*', '*Reste à verser : ' + xaf(d.totReste) + '*');
+    if (d.obj) out.push('*Objectif total : ' + xaf(d.totObj) + '*');
     if (d.budget && (!d.tout || d.r.type === 'affecte')) out.push('Objectif : ' + xaf(d.budget) + ', soit ' + pct(d.totR, d.budget, true) + ' %');
     if (d.def) { out.push('Total dépensé : ' + xaf(d.totD)); out.push('Solde de la rubrique : ' + xaf(d.solde)); }
     out.push('');
@@ -838,8 +837,8 @@ var Core = (function () {
   }
 
   /* ---------- Listes d'un article en vente ---------- */
-  var VTIT = { doit: 'RESTE A PAYER', paye: 'PAIEMENTS RECUS', tous: 'POINT DES VENTES' };
-  var VNOM = { doit: 'Reste à payer ', paye: 'Ont payé ', tous: 'Point des ventes ' };
+  var VTIT = { doit: 'MONTANTS A PAYER', paye: 'PAIEMENTS RECUS', tous: 'POINT DES VENTES' };
+  var VNOM = { doit: 'À payer ', paye: 'Ont payé ', tous: 'Point des ventes ' };
   function dataVentes(st, rid, opts) {
     opts = opts || {};
     var f = VTIT[opts.filtre] ? opts.filtre : 'doit', tv = ventesArticle(st, rid);
@@ -859,16 +858,16 @@ var Core = (function () {
     if (!d.lignes.length) blocks.push(P([T(d.f === 'doit' ? 'Tout le monde a payé.' : d.f === 'paye' ? 'Aucun paiement complet à ce jour.' : 'Aucun exemplaire remis à ce jour.')]));
     else if (d.f === 'paye') blocks.push({ t: 'table', caption: 'Ont payé', widths: [0.08, 0.5, 0.17, 0.25], align: ['center', 'left', 'center', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Payé (XAF)'],
       body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.paye)]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.paye)] });
-    else blocks.push({ t: 'table', caption: d.f === 'doit' ? 'Reste à payer' : 'Exemplaires remis', widths: [0.07, 0.33, 0.17, 0.15, 0.13, 0.15], align: ['center', 'left', 'center', 'right', 'right', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+    else blocks.push({ t: 'table', caption: d.f === 'doit' ? 'À payer' : 'Exemplaires remis', widths: [0.07, 0.33, 0.17, 0.15, 0.13, 0.15], align: ['center', 'left', 'center', 'right', 'right', 'right'], head: ['N°', 'Noms et prénoms', 'Exemplaires', 'Dû', 'Payé', 'À payer'],
       body: d.lignes.map(function (l, i) { return [pad(i + 1), l.nom, String(l.qte), num(l.du), num(l.paye), num(Math.max(0, l.reste))]; }), foot: ['', 'Total', String(d.t.qte), num(d.t.du), num(d.t.paye), num(d.t.reste)] });
     blocks.push(gap(2));
     blocks.push({ t: 'bullets', items: [
       { level: 0, runs: [T('Exemplaires remis : '), T(String(d.tv.qte), { b: true })] },
       { level: 0, runs: [T('Total encaissé : '), T(xaf(d.tv.paye), { b: true })] },
-      { level: 0, runs: [T('Reste à encaisser : '), T(xaf(d.tv.reste), { b: true }), T(d.tv.nDoit ? ' (' + d.tv.nDoit + ' personne' + (d.tv.nDoit > 1 ? 's' : '') + ')' : '')] }]
+      { level: 0, runs: [T('À encaisser : '), T(xaf(d.tv.reste), { b: true }), T(d.tv.nDoit ? ' (' + d.tv.nDoit + ' personne' + (d.tv.nDoit > 1 ? 's' : '') + ')' : '')] }]
       .concat(d.f === 'tous' && d.r.type === 'affecte' ? [
         { level: 0, runs: [T('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : '), T(xaf(d.rev), { b: true })] },
-        { level: 0, runs: [T('Reste à reverser : '), T(xaf(d.tv.paye - d.rev), { b: true })] }] : []) });
+        { level: 0, runs: [T('À reverser : '), T(xaf(d.tv.paye - d.rev), { b: true })] }] : []) });
     blocks = blocks.concat(sigEtat(st));
     return { title: VNOM[d.f] + d.r.nom, file: VNOM[d.f] + d.r.nom + ' ' + d.date, blocks: blocks, chiffres: d.t };
   }
@@ -883,14 +882,14 @@ var Core = (function () {
       var q = l.qte > 1 ? ' (' + l.qte + ' exemplaires)' : '';
       if (d.f === 'doit') out.push((i + 1) + '. ' + l.nom + q + ' : ' + num(l.reste) + (l.paye ? ' (déjà payé ' + num(l.paye) + ')' : ''));
       else if (d.f === 'paye') out.push((i + 1) + '. ' + l.nom + q + ' : ' + num(l.paye));
-      else out.push((i + 1) + '. ' + l.nom + q + ' : ' + (l.reste > 0 ? (l.paye ? 'payé ' + num(l.paye) + ', reste ' : 'doit ') + num(l.reste) : 'payé'));
+      else out.push((i + 1) + '. ' + l.nom + q + ' : ' + (l.reste > 0 ? (l.paye ? 'payé ' + num(l.paye) + ', doit ' : 'doit ') + num(l.reste) : 'payé'));
     });
     out.push('');
-    if (d.f === 'doit') out.push('*Reste à payer : ' + xaf(d.t.reste) + '*');
+    if (d.f === 'doit') out.push('*À payer : ' + xaf(d.t.reste) + '*');
     else if (d.f === 'paye') out.push('*Total payé : ' + xaf(d.t.paye) + '*');
     else {
-      out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('Reste à encaisser : ' + xaf(d.tv.reste));
-      if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('Reste à reverser : ' + xaf(d.tv.paye - d.rev)); }
+      out.push('Exemplaires remis : ' + d.tv.qte); out.push('*Total encaissé : ' + xaf(d.tv.paye) + '*'); out.push('À encaisser : ' + xaf(d.tv.reste));
+      if (d.r.type === 'affecte') { out.push('Reversé' + (d.ben ? ' à ' + d.ben : '') + ' : ' + xaf(d.rev)); out.push('À reverser : ' + xaf(d.tv.paye - d.rev)); }
     }
     out.push(''); out.push('Le Trésorier'); out.push(nomTresorier(st));
     return out.join('\n');
@@ -1033,7 +1032,7 @@ var Core = (function () {
     if (its.length > 1) l.push((tu ? 'Tu as fait' : 'Vous avez fait') + ' des promesses ' + pourRub(r) + ' pour un total de ' + xaf(promis) + '.');
     else if (ev) l.push('Lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ', ' + af + ' une promesse de ' + xaf(promis) + '.');
     else l.push('Le ' + dateCulte(it0.p.date) + ', ' + af + ' une promesse de ' + xaf(promis) + ' ' + pourRub(r) + '.');
-    if (deja > 0) l.push('Sauf erreur de notre part, nous en avons déjà reçu ' + xaf(deja) + '. Il reste ' + g(xaf(q.reste)) + ', attendus au plus tard le ' + g(ech) + '.');
+    if (deja > 0) l.push('Sauf erreur de notre part, nous en avons déjà reçu ' + xaf(deja) + '. Le solde, ' + g(xaf(q.reste)) + ', est attendu au plus tard le ' + g(ech) + '.');
     else l.push(its.length > 1 ? 'Sauf erreur de notre part, nous ne les avons pas encore reçues. Elles sont attendues au plus tard le ' + g(ech) + '.' : 'Sauf erreur de notre part, nous ne l\'avons pas encore reçue. Elle est attendue au plus tard le ' + g(ech) + '.');
     return l;
   }
@@ -1069,7 +1068,7 @@ var Core = (function () {
     }
     l.push(phraseDelai(r, !sms));
     if (x.cat || x.perso) l = l.concat(lignesObjectif(x, g, tu));
-    else if (x.attendu && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(x.attendu) + ' attendus par membre. Il reste ' + xaf(x.reste) + '.');
+    else if (x.attendu && x.verse) l.push('Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + xaf(x.attendu) + ' attendus par membre.');
     else l.push('Sauf erreur de notre part, nous n\'avons pas encore enregistré ' + (tu ? 'ta' : 'votre') + ' contribution' + (x.attendu ? ' (' + xaf(x.attendu) + ' attendus par membre)' : '') + '.');
     l.push(ligneVersement(st, function (t) { return sms ? t : '*' + t + '*'; }, sms, tu));
     l.push('Le Trésorier, ' + nomTresorier(st));
@@ -1089,7 +1088,7 @@ var Core = (function () {
     var fin = 'se rapprocher du trésorier' + (ech && !passe ? ' avant cette date.' : '.'), avecObj = r.taux || aObjectifs(r);
     if (opts.noms && list.length) {
       out.push('Sauf erreur de notre part, les membres suivants n\'ont pas encore ' + (avecObj ? 'versé toute leur contribution' : 'contribué') + ' :');
-      list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + (x.attendu && x.verse ? ' (reste ' + num(x.reste) + ')' : '')); });
+      list.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom); });
       out.push(''); out.push('Ils sont priés de ' + fin);
     } else out.push('Les membres qui n\'ont pas encore contribué sont priés de ' + fin);
     if (numeroOM(st)) out.push('Versement possible par Orange Money au *' + numeroOM(st) + '*, frais de retrait inclus.', 'Après un transfert, merci d\'envoyer la capture ou le reçu au trésorier, en privé.');
@@ -1118,7 +1117,7 @@ var Core = (function () {
       var jours = its.map(function (it) { return it.p.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }), ev = jours.length === 1 ? evenements(r).filter(function (e) { return e.date === jours[0]; })[0] : null;
       out.push((ev ? 'Les promesses faites lors de ' + sujetCulte(r, ev).replace(/^La /, 'la ') + ', au culte du ' + dateCulte(ev.date) + ',' : 'Les promesses faites ' + pourRub(r)) + ' sont attendues au plus tard le *' + longDate(ech) + '*.');
       if (opts.noms) {
-        out.push('', 'Sauf erreur de notre part, il reste à verser :');
+        out.push('', 'Sauf erreur de notre part, promesses en attente de versement :');
         dus.slice().sort(function (a, b) { return byName(a.m, b.m); }).forEach(function (x, i) { out.push((i + 1) + '. ' + x.m.nom + ' : ' + num(x.reste)); });
         out.push('');
       } else out.push('Les membres qui ont fait une promesse sont priés de la verser avant cette date.');
@@ -1254,20 +1253,16 @@ var Core = (function () {
     // Versé avant LB ACH, en tête de sa rubrique
     rubsOrdered(st).forEach(function (r) { var a = r.vente ? 0 : reprisMembre(r, m.id, date, ex.debut); if (!a) return; tot += a; (parR[r.id] = parR[r.id] || []).unshift({ date: r.reprise.date || '', montant: a, avant: true }); });
     var dt = function (o) { return o.avant ? (o.date ? 'au ' + frDate(o.date) : 'avant') : frDate(o.date); }, nomR = function (r) { var c = catMembre(r, m.id); return r.nom + (c ? ' (cat. ' + c + ')' : ''); };
-    // Versé au regard du montant attendu : sur l'exercice, ou sur toute la campagne pour une rubrique suivie sur sa durée
-    var verseCible = function (r) { var p = r.periode === 'duree' ? { debut: st.config.dateInitial, fin: date } : { debut: ex.debut, fin: date }, v = 0;
-      st.operations.forEach(function (o) { if (o.rubriqueId === r.id && o.sens === 'R' && o.membreId === m.id && valid(st, o) && o.date >= p.debut && o.date <= p.fin) v += o.montant; }); return v + reprisMembre(r, m.id, date, ex.debut); };
     var rubsR = rubsOrdered(st).filter(function (r) { return !r.vente && (parR[r.id] || (!m.exempt && attenduMembre(r, m.id) && r.ouverte !== false && r.collecte !== 'globale')); });
-    var avecReste = !m.exempt && rubsR.some(function (r) { return attenduMembre(r, m.id); }), body = [], gras = [], totReste = 0;
+    // Versé par rubrique, sans montant restant : les objectifs ne sont pas une dette
+    var body = [], gras = [];
     rubsR.forEach(function (r) {
-      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0), at = attenduMembre(r, m.id), reste = at && !m.exempt ? Math.max(0, at - verseCible(r)) : null;
-      if (reste !== null) totReste += reste;
-      var cr = function (v) { return avecReste ? [v] : []; };
-      if (!l.length) body.push([nomR(r), '', '0'].concat(cr(num(reste))));
-      else if (l.length === 1) body.push([nomR(r), dt(l[0]), num(l[0].montant)].concat(cr(reste === null ? '' : num(reste))));
+      var l = parR[r.id] || [], somme = l.reduce(function (a, o) { return a + o.montant; }, 0);
+      if (!l.length) body.push([nomR(r), '', '0']);
+      else if (l.length === 1) body.push([nomR(r), dt(l[0]), num(l[0].montant)]);
       else {
-        l.forEach(function (o) { body.push([nomR(r), dt(o), num(o.montant)].concat(cr(''))); });
-        gras.push(body.length); body.push(['Sous-total ' + nomR(r), '', num(somme)].concat(cr(reste === null ? '' : num(reste))));
+        l.forEach(function (o) { body.push([nomR(r), dt(o), num(o.montant)]); });
+        gras.push(body.length); body.push(['Sous-total ' + nomR(r), '', num(somme)]);
       }
     });
     var blocks = entete(st);
@@ -1276,24 +1271,22 @@ var Core = (function () {
     blocks.push(P([T('Exercice ' + ex.libelle + ', situation au ' + longDate(date))], 'center'));
     blocks.push(gap(3));
     if (body.length) {
-      blocks.push(avecReste
-        ? { t: 'table', caption: 'Versements', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)', 'Reste (XAF)'], body: body, bold: gras, rouge: 3, foot: ['Total', '', num(tot), num(totReste)] }
-        : { t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot)] });
+      blocks.push({ t: 'table', caption: 'Versements', widths: [0.5, 0.2, 0.3], align: ['left', 'center', 'right'], head: ['Rubrique', 'Date', 'Montant (XAF)'], body: body, bold: gras, foot: ['Total', '', num(tot)] });
     }
     if (!ops.length) blocks.push(P([T('Aucun versement enregistré sur l\'exercice.')]));
-    // Promesses faites le jour du culte : montant promis et ce qui reste à verser
+    // Promesses faites le jour du culte : montant promis et ce qui est encore attendu
     var pms = []; promessesMembre(st, m.id).forEach(function (y) { y.x.items.forEach(function (it) { pms.push([y.r.nom, frDate(it.p.date), num(it.p.montant), num(it.reste)]); }); });
     if (pms.length) {
       var pmT = promessesMembre(st, m.id).reduce(function (a, y) { return { p: a.p + y.x.promis, r: a.r + y.x.reste }; }, { p: 0, r: 0 });
       blocks.push(gap(2));
-      blocks.push({ t: 'table', caption: 'Promesses', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Promis (XAF)', 'Reste (XAF)'], body: pms, rouge: 3, foot: ['Total', '', num(pmT.p), num(pmT.r)] });
+      blocks.push({ t: 'table', caption: 'Promesses', widths: [0.44, 0.16, 0.2, 0.2], align: ['left', 'center', 'right', 'right'], head: ['Rubrique', 'Date', 'Promis (XAF)', 'En attente (XAF)'], body: pms, rouge: 3, foot: ['Total', '', num(pmT.p), num(pmT.r)] });
     }
     var vm = ventesMembre(st, m.id);
     if (vm.length) {
       var tv = { du: 0, paye: 0, reste: 0 };
       vm.forEach(function (x) { tv.du += x.ligne.du; tv.paye += x.ligne.paye; tv.reste += x.ligne.reste; });
       blocks.push(gap(2));
-      blocks.push({ t: 'table', caption: 'Articles pris', widths: [0.31, 0.17, 0.18, 0.16, 0.18], align: ['left', 'center', 'right', 'right', 'right'], head: ['Article', 'Exemplaires', 'Dû', 'Payé', 'Reste'],
+      blocks.push({ t: 'table', caption: 'Articles pris', widths: [0.31, 0.17, 0.18, 0.16, 0.18], align: ['left', 'center', 'right', 'right', 'right'], head: ['Article', 'Exemplaires', 'Dû', 'Payé', 'À payer'],
         body: vm.map(function (x) { return [x.r.nom, String(x.ligne.qte), num(x.ligne.du), num(x.ligne.paye), num(x.ligne.reste)]; }), foot: ['Total', '', num(tv.du), num(tv.paye), num(tv.reste)] });
     }
     blocks = blocks.concat(sigEtat(st));
@@ -1330,7 +1323,7 @@ var Core = (function () {
     }
     var ap = assessParoisse(st, ex, date);
     if (ap && ap.rows.length) {
-      items.push({ level: 0, runs: [T((ap.rub.libDepense || 'Assessment de la paroisse') + ' : fixé '), T(xaf(ap.fixe), { b: true }), T(', versé '), T(xaf(ap.verse), { b: true }), T(', reste à verser '), T(xaf(ap.reste), { b: true })] });
+      items.push({ level: 0, runs: [T((ap.rub.libDepense || 'Assessment de la paroisse') + ' : fixé '), T(xaf(ap.fixe), { b: true }), T(', versé '), T(xaf(ap.verse), { b: true }), T(', à verser '), T(xaf(ap.reste), { b: true })] });
     }
     blocks.push({ t: 'bullets', items: items });
     if (body.length) {
@@ -1643,7 +1636,7 @@ var Core = (function () {
     var pres = norm(fonctionDe(st, exCourant(st), m.id) || '') === 'PRESIDENT';
     var l = [pres ? 'Bonjour Président,' : 'Bonjour membre ' + m.nom + ',',
       'Lors de la ' + libPeriode(gm.p) + ', nous fêterons ' + (gm.fetes.length > 1 ? 'les anniversaires de ' : 'l\'anniversaire de ') + g(listeNoms(gm.fetes.map(function (f) { return f.nom; }))) + '.',
-      x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau. Il reste ' + xaf(gm.part - x.verse) + '.'
+      x.verse && gm.part ? 'Sauf erreur de notre part, nous avons enregistré ' + xaf(x.verse) + ' sur les ' + g(xaf(gm.part)) + ' de participation au gâteau.'
         : 'Sauf erreur de notre part, nous n\'avons pas encore enregistré ' + (pres ? 'votre' : 'ta') + ' participation au gâteau' + (gm.part ? ' (' + g(xaf(gm.part)) + ')' : '') + '.',
       ligneVersement(st, g, sms, !pres), 'Le Trésorier, ' + nomTresorier(st)];
     var t = l.join('\n'); return sms ? gsm7(t) : t;
@@ -1896,8 +1889,8 @@ var Core = (function () {
     blocks.push({ t: 'h', num: 'III.', text: 'Assessment de la paroisse' });
     var ap = assessParoisse(st, ex, date);
     if (ap && ap.rows.length) {
-      var ia = ap.rows.map(function (x) { return { level: 0, runs: [T(trimLabel(x.t.num) + ' : fixé ' + xaf(x.t.montant) + ', '), T(x.reste ? 'reste ' + xaf(x.reste) : 'soldé', { b: true })] }; });
-      ia.push({ level: 0, runs: [T('Reste à verser à la paroisse : '), T(xaf(ap.reste), { b: true })] });
+      var ia = ap.rows.map(function (x) { return { level: 0, runs: [T(trimLabel(x.t.num) + ' : fixé ' + xaf(x.t.montant) + ', '), T(x.reste ? 'à verser ' + xaf(x.reste) : 'soldé', { b: true })] }; });
+      ia.push({ level: 0, runs: [T('À verser à la paroisse : '), T(xaf(ap.reste), { b: true })] });
       blocks.push({ t: 'bullets', items: ia });
     } else blocks.push(P([T('Néant.')]));
     blocks.push({ t: 'h', num: 'IV.', text: 'Mouvements de l\'exercice ' + ex.libelle });

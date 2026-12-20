@@ -305,6 +305,39 @@ var Core = (function () {
       return { brut: brut, nom: nom, cat: cat, montant: montant, objectif: objectif, membreId: m ? m.id : null, sugg: sugg };
     }) };
   }
+  /* Contributions par phase : le versé repris (« Au 29/11/2026 »), puis une colonne par date de culte de la rubrique, et le total.
+     Tous les adhérents figurent, à 0 s'ils n'ont rien donné. Un versement compte pour la première phase dont la date n'est pas dépassée. */
+  function aPhases(r) { return !!(r && ((r.reprise && r.reprise.m && Object.keys(r.reprise.m).length) || (r.culte && evenements(r).length))); }
+  function phasesRubrique(st, rid, opts) {
+    opts = opts || {};
+    var r = rub(st, rid), date = opts.date || today(), ex = exCourant(st);
+    var from = r.periode === 'duree' || opts.portee === 'tout' ? st.config.dateInitial : ex.debut;
+    var rep = r.reprise && r.reprise.m ? r.reprise : null, b0 = rep && rep.date || '', cols = [];
+    if (rep && b0 && b0 <= date) cols.push({ lib: 'Au ' + frDate(b0), fin: b0, rep: true });
+    evenements(r).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (e) { if (b0 && e.date <= b0) return; cols.push({ lib: (e.lib ? e.lib + ' ' : '') + frDate(e.date), fin: e.date }); });
+    var fin = cols.length ? cols[cols.length - 1].fin : '';
+    var apres = { lib: fin ? 'Après le ' + frDate(fin) : 'Versé', fin: '9999-12-31' };
+    var v = {}, anon = [];
+    var ajoute = function (mid, k, m) { var x = v[mid] = v[mid] || {}; x[k] = (x[k] || 0) + m; };
+    if (rep && b0 && b0 <= date) Object.keys(rep.m).forEach(function (mid) { if (membre(st, mid) && rep.m[mid]) ajoute(mid, 0, rep.m[mid]); });
+    var tous = cols.concat([apres]);
+    st.operations.forEach(function (o) {
+      if (o.rubriqueId !== r.id || o.sens !== 'R' || !valid(st, o) || o.date > date || o.date < from) return;
+      var k = 0; while (k < tous.length - 1 && o.date > tous[k].fin) k++;
+      if (o.membreId) ajoute(o.membreId, k, o.montant); else { anon[k] = (anon[k] || 0) + o.montant; }
+    });
+    // Colonnes gardées : le versé repris, les cultes passés, et toute colonne où il y a un montant
+    var tot = tous.map(function (c, k) { var t = anon[k] || 0; Object.keys(v).forEach(function (mid) { t += v[mid][k] || 0; }); return t; });
+    var garde = tous.map(function (c, k) { return k < cols.length ? (c.rep || c.fin <= date || tot[k] > 0) : tot[k] > 0; });
+    if (!garde.some(Boolean)) garde[garde.length - 1] = true;
+    var idx = []; garde.forEach(function (g, k) { if (g) idx.push(k); });
+    var lignes = st.membres.map(function (m) { var x = v[m.id] || {}, vals = idx.map(function (k) { return x[k] || 0; }); return { nom: m.nom, vals: vals, total: vals.reduce(function (a, b) { return a + b; }, 0) }; });
+    Object.keys(v).forEach(function (mid) { if (!membre(st, mid)) { var vals = idx.map(function (k) { return v[mid][k] || 0; }); lignes.push({ nom: 'Adhérent supprimé', vals: vals, total: vals.reduce(function (a, b) { return a + b; }, 0) }); } });
+    if (anon.some(Boolean)) { var va = idx.map(function (k) { return anon[k] || 0; }); lignes.push({ nom: 'Collecte globale', vals: va, total: va.reduce(function (a, b) { return a + b; }, 0), glob: true }); }
+    lignes.sort(opts.ordre === 'montant' ? function (a, b) { return (a.glob ? 1 : 0) - (b.glob ? 1 : 0) || b.total - a.total || byName(a, b); } : function (a, b) { return (a.glob ? 1 : 0) - (b.glob ? 1 : 0) || byName(a, b); });
+    var totaux = idx.map(function (k) { return tot[k]; });
+    return { cols: idx.map(function (k) { return tous[k].lib; }), lignes: lignes, totaux: totaux, total: totaux.reduce(function (a, b) { return a + b; }, 0) };
+  }
   function promessesMembre(st, mid) {
     return rubsOrdered(st).map(function (r) { var x = promessesRubrique(st, r.id)[mid]; return x ? { r: r, x: x } : null; }).filter(Boolean);
   }
@@ -646,6 +679,16 @@ var Core = (function () {
     blocks.push(P([T(caps(r.nom), { b: true, size: 13 })], 'center'));
     blocks.push(P([T((d.tout ? (d.r.periode === 'duree' ? 'Depuis l\'ouverture de la campagne' : 'Depuis l\'ouverture de la rubrique') : 'Exercice ' + d.ex.libelle) + (d.nature === 'etat' ? ', situation au ' : ', situation arrêtée au ') + longDate(d.date))], 'center'));
     if (d.nature === 'provisoire' && d.r.delai) blocks.push(P([T('Délai de contribution : ' + longDate(d.r.delai), { b: true, col: 'C00000' })], 'center'));
+    if (opts && opts.phases && !d.glob) {
+      var ph = phasesRubrique(st, rubId, opts), nC = ph.cols.length + 1, wC = nC <= 3 ? 0.16 : nC === 4 ? 0.14 : 0.12;
+      blocks.push(gap(3));
+      blocks.push({ t: 'table', caption: 'Contributions par phase (XAF)', coupe: true, widths: [0.07, 1 - 0.07 - nC * wC].concat(Array(nC).fill(wC)), align: ['center', 'left'].concat(Array(nC).fill('right')),
+        head: ['N°', 'Noms et prénoms'].concat(ph.cols).concat(['Total']),
+        body: ph.lignes.map(function (l, i) { return [l.glob ? '' : pad(i + 1), l.nom].concat(l.vals.map(num)).concat([num(l.total)]); }),
+        foot: ['', 'Total'].concat(ph.totaux.map(num)).concat([num(ph.total)]) });
+      blocks = blocks.concat(sigEtat(st));
+      return { title: LNOM[d.nature] + r.nom, file: LFIC[d.nature] + r.nom + ' par phase ' + d.date, blocks: blocks, chiffres: { R: d.totR, D: d.totD, solde: d.solde, n: d.lignes.length } };
+    }
     if (d.obj) blocks.push(P([T('Objectif par catégorie (XAF) : ' + texteCategories(d.r), { b: true })], 'center'));
     else if (d.r.taux) blocks.push(P([T('Montant de contribution attendu par membre : ' + xaf(d.r.taux), { b: true })], 'center'));
     blocks.push(gap(3));
@@ -759,6 +802,15 @@ var Core = (function () {
     out.push(st.config.chapelle);
     out.push((d.tout ? (d.r.periode === 'duree' ? 'Depuis l\'ouverture de la campagne' : 'Depuis l\'ouverture de la rubrique') : 'Exercice ' + d.ex.libelle) + ', situation au ' + frDate(d.date));
     if (d.nature === 'provisoire' && d.r.delai) out.push('*Délai de contribution : ' + frDate(d.r.delai) + '*');
+    if (opts && opts.phases && !d.glob) {
+      var ph = phasesRubrique(st, rubId, opts);
+      out.push('(' + ph.cols.concat(['Total']).join(' + ').replace(/ \+ Total$/, ' = Total') + ')', '');
+      ph.lignes.forEach(function (l, i) { out.push((l.glob ? '' : (i + 1) + '. ') + l.nom + ' : ' + (l.vals.length > 1 ? l.vals.map(num).join(' + ') + ' = ' : '') + num(l.total)); });
+      out.push('');
+      ph.cols.forEach(function (c, k) { out.push('*' + c + ' : ' + xaf(ph.totaux[k]) + '*'); });
+      out.push('*Total : ' + xaf(ph.total) + '*', '', 'Le Trésorier', nomTresorier(st));
+      return out.join('\n');
+    }
     if (d.obj) out.push('Objectif par catégorie : ' + texteCategories(d.r));
     else if (d.r.taux) out.push('Montant de contribution attendu par membre : ' + xaf(d.r.taux));
     out.push('');
@@ -1885,7 +1937,7 @@ var Core = (function () {
     depLabel: depLabel, totalFonctionnement: totalFonctionnement, motifs: motifs, migrate: migrate,
     assessParoisse: assessParoisse, trimLabel: trimLabel, rubAssessment: rubAssessment,
     rapportMensuel: rapportMensuel, etatRubrique: etatRubrique, texteListe: texteListe, releveMembre: releveMembre, situation: situation,
-    parseObjectifs: parseObjectifs, objPerso: objPerso, catMembre: catMembre, attenduMembre: attenduMembre, aObjectifs: aObjectifs, reprisMembre: reprisMembre, texteCategories: texteCategories, CATS: CATS,
+    parseObjectifs: parseObjectifs, objPerso: objPerso, phasesRubrique: phasesRubrique, aPhases: aPhases, catMembre: catMembre, attenduMembre: attenduMembre, aObjectifs: aObjectifs, reprisMembre: reprisMembre, texteCategories: texteCategories, CATS: CATS,
     listeAdherents: listeAdherents, texteAdherents: texteAdherents, promessesRubrique: promessesRubrique, promessesMembre: promessesMembre, echeancePromesse: echeancePromesse, delaiPromesse: delaiPromesse, dateJour: dateJour, moisApres: moisApres, phaseCulte: phaseCulte, sujetCulte: sujetCulte,
     toHtml: toHtml, toPdf: toPdf, toDocx: toDocx, parseListe: parseListe, matchMembre: matchMembre, parseSaisie: parseSaisie, motsEnChiffres: motsEnChiffres, phon: phon, passation: passation, seanceCouvrant: seanceCouvrant
   };

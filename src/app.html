@@ -1100,6 +1100,7 @@ nav button.on { color: var(--accent); }
     h += '</div>';
     h += '<div class="card"><h2>Contributions d\'une rubrique</h2><p class="muted">' + (natureOf(ui.etat.rub) === 'etat' ? 'État à date : chaque contributeur avec ce qu\'il a versé depuis le début de l\'exercice.' : 'Chaque contributeur avec son montant. Liste provisoire pendant la collecte, liste définitive à la clôture.') + '</p>' +
       pickBtn('etatRub') + listeCtrls(ui.etat.rub) +
+      (C.aPhases(C.rub(S, ui.etat.rub)) ? segCtl('e-pres', ui.etat.pres || 'obj', [['obj', C.aObjectifs(C.rub(S, ui.etat.rub)) ? 'Avec les objectifs' : 'Liste'], ['phase', 'Par phase']], 'Présentation') : '') +
       segCtl('e-ordre', ui.etat.ordre, [['enreg', 'Enregistrement'], ['alpha', 'A à Z'], ['montant', 'Montant']], 'Classement') + docBar('etat', 'sel') + waBtn('sel') + '</div>';
     var gd = ui.etat.gdate || C.today(), ses = C.seancesSorted(S).slice().reverse();
     h += '<div class="card"><h2>État général des contributions</h2><p class="muted">Tous les adhérents et toutes les rubriques dans un seul tableau, à une date : à envoyer au groupe après une mensuelle.</p>' +
@@ -1690,7 +1691,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
   }
   function buildDoc(kind, id) {
     if (kind === 'rapport') return C.rapportMensuel(S, id);
-    if (kind === 'etat') { var rid = id === 'sel' ? ui.etat.rub : id; return C.etatRubrique(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) }); }
+    if (kind === 'etat') { var rid = id === 'sel' ? ui.etat.rub : id; return C.etatRubrique(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid), phases: id === 'sel' && ui.etat.pres === 'phase' && C.aPhases(C.rub(S, rid)) }); }
     if (kind === 'releve') return C.releveMembre(S, id === 'sel' ? ui.etat.membre : id);
     if (kind === 'passation') return C.passation(S, { entrant: ui.etat.entrant || '' });
     if (kind === 'general') return C.etatGeneral(S, ui.etat.gdate || C.today());
@@ -1953,7 +1954,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
       }
       if (a === 'doc') { doDoc(b.dataset.kind, id, b.dataset.fmt); return; }
       var rid = id === 'sel' ? ui.etat.rub : id;
-      var txt = b.dataset.kind === 'general' ? C.texteGeneral(S, ui.etat.gdate || C.today()) : b.dataset.kind === 'adherents' ? C.texteAdherents(S, { tel: ui.adhTel === 'oui' }) : b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid) });
+      var txt = b.dataset.kind === 'general' ? C.texteGeneral(S, ui.etat.gdate || C.today()) : b.dataset.kind === 'adherents' ? C.texteAdherents(S, { tel: ui.adhTel === 'oui' }) : b.dataset.kind === 'ventes' ? C.texteVentes(S, id, { filtre: ui.vFiltre || 'doit' }) : b.dataset.kind === 'rappel' ? C.texteRappel(S, id, { noms: ui.rlNoms === 'oui' }) : b.dataset.kind === 'anniv' ? C.texteAnniversaires(S) : C.texteListe(S, rid, { portee: porteeOf(rid), ordre: ui.etat.ordre, nature: natureOf(rid), phases: id === 'sel' && ui.etat.pres === 'phase' && C.aPhases(C.rub(S, rid)) });
       var shown = function () {
         $('#pv-t').textContent = 'Texte pour WhatsApp'; $('#pv-doc').innerHTML = '<pre class="wa" id="wa-txt">' + E(txt) + '</pre>';
         $('#pv-bar').innerHTML = ''; $('#pv').hidden = false;
@@ -2212,6 +2213,7 @@ pdf: ['vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js'],
     else if (t.id === 'rm-fa') { var rrr = C.rub(S, t.dataset.rid), box = $('#rm-res'); if (rrr && box) box.innerHTML = remiseRes(rrr); }
     else if (t.id === 'e-portee') ui.etat.portee = t.value;
     else if (t.id === 'e-ordre') ui.etat.ordre = t.value;
+    else if (t.id === 'e-pres') ui.etat.pres = t.value;
     else if (t.dataset && t.dataset.bu !== undefined) { var bb = C.bureauPour(S, ex()); if (bb) { bb.membres[Number(t.dataset.bu)].membreId = t.value; save(); toast(bb.membres[Number(t.dataset.bu)].fonction + ' : ' + ((C.membre(S, t.value) || {}).nom || '')); } }
     else if (t.id === 'o-pay' || t.id === 'o-sens') { var ow = $('#o-det-wrap'), ofw = $('#o-fr-wrap'), opv = ($('#o-pay') || {}).value, osv = ($('#o-sens') || {}).value; if (ow) ow.hidden = opv !== 'AR'; if (ofw) ofw.hidden = !(opv === 'OM' && osv === 'R'); }
     else if (t.id === 'vt-mode' || t.id === 'vp-mode' || t.id === 'rv-mode') { var vw = $('#' + t.id.slice(0, 2) + '-det-wrap'); if (vw) vw.hidden = t.value !== 'AR'; }
